@@ -562,6 +562,7 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
                       {t.editPatient}
                     </Link>
                     <Link href={`/dashboard/plans?clienteId=${patient.id}`} style={{ color: '#C9A84C', padding: '12px 24px', border: '1px solid #66552d' }}>Plan y guía</Link>
+                    <Link href={`/dashboard/${patient.id}/reporte`} style={{ color: '#C9A84C', padding: '12px 24px', border: '1px solid #66552d' }}>{lang === 'es' ? 'Reporte imprimible' : 'Printable report'}</Link>
                   </>
                 )}
                 <button
