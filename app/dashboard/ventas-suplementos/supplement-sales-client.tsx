@@ -46,6 +46,14 @@ export function SupplementSalesClient({ user, clients, products, loadError }: {
     })
   }
 
+  function addStartingPackage() {
+    const fiber = products.find(product => (product.fields.Nombre ?? '').toLowerCase().includes('colon optimizer'))
+    const laxative = products.find(product => (product.fields.Nombre ?? '').toLowerCase().includes('veggie laxative'))
+    if (fiber) add(fiber)
+    if (laxative) add(laxative)
+    if (!fiber || !laxative) setMessage({ ok: false, text: 'No se encontró uno de los suplementos del paquete. Agrégalos por separado y revisa el catálogo.' })
+    else setMessage({ ok: true, text: 'Paquete de inicio AQSLIM agregado. Puedes ajustar las cantidades antes de guardar.' })
+  }
   function quantity(id: string, next: number) {
     setCart(current => next < 1 ? current.filter(item => item.id !== id) : current.map(item => item.id === id ? { ...item, cantidad: next } : item))
   }
@@ -107,6 +115,7 @@ export function SupplementSalesClient({ user, clients, products, loadError }: {
           <section style={{ border: '1px solid rgba(201,168,76,.25)', padding: 22 }}>
             <h2 style={{ fontSize: 20, fontWeight: 400, marginTop: 0 }}>2. Agregar suplementos</h2>
             <input value={query} onChange={e => setQuery(e.target.value)} style={input} placeholder="Buscar suplemento…" />
+            <button type="button" onClick={addStartingPackage} disabled={pending || !products.some(p => (p.fields.Nombre ?? '').toLowerCase().includes('colon optimizer')) || !products.some(p => (p.fields.Nombre ?? '').toLowerCase().includes('veggie laxative'))} style={{ marginTop: 12, padding: '10px 14px', border: '1px solid rgba(201,168,76,.55)', background: 'rgba(201,168,76,.12)', color: '#E2C87A', cursor: 'pointer', fontSize: 14 }}>+ Paquete de inicio AQSLIM · Colon Optimizer + Veggie Laxative</button>
             <div style={{ maxHeight: query.trim() ? 280 : 60, overflowY: 'auto', marginTop: 12 }}>
               {!query.trim() && <p style={{ color: '#777' }}>Escribe el nombre para ver resultados.</p>}
               {filtered.map(product => <button key={product.id} type="button" onClick={() => add(product)} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', padding: '11px 8px', background: 'none', color: '#FAFAF8', border: 0, borderBottom: '1px solid rgba(255,255,255,.08)', cursor: 'pointer', textAlign: 'left' }}><span>+ {product.fields.Nombre}</span><span style={{ color: gold }}>${(product.fields['Precio de Venta ($)'] ?? 0).toFixed(2)}</span></button>)}
