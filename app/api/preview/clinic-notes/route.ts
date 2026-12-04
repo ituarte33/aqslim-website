@@ -107,13 +107,13 @@ function mapNote(record: any) {
   const messageDraft = decodeClinicMessageDraft(rawNote)
   return {
     id: record?.id ?? '',
-    noteAt: record?.fields?.[F.NOTE_AT] ?? null,
-    authorEmail: record?.fields?.[F.AUTHOR_EMAIL] ?? '',
-    authorLabel: record?.fields?.[F.AUTHOR_LABEL] ?? '',
-    noteType: record?.fields?.[F.NOTE_TYPE] ?? 'General',
+    noteAt: record?.fields?.[activeFields().NOTE_AT] ?? null,
+    authorEmail: record?.fields?.[activeFields().AUTHOR_EMAIL] ?? '',
+    authorLabel: record?.fields?.[activeFields().AUTHOR_LABEL] ?? '',
+    noteType: record?.fields?.[activeFields().NOTE_TYPE] ?? 'General',
     note: fast36 ? `FAST 36 · semana ${fast36.week} · inicio local ${fast36.localStart} (${fast36.timeZone}) · ${fast36.provisional ? 'horario provisional' : 'horario confirmado'} · resultado: ${fast36.status}` : followup?.action ?? messageDraft?.body ?? rawNote,
-    followupRequired: record?.fields?.[F.FOLLOWUP_REQUIRED] === true,
-    followupDate: record?.fields?.[F.FOLLOWUP_DATE] ?? null,
+    followupRequired: record?.fields?.[activeFields().FOLLOWUP_REQUIRED] === true,
+    followupDate: record?.fields?.[activeFields().FOLLOWUP_DATE] ?? null,
     followup,
     messageDraft,
   }
@@ -137,7 +137,7 @@ export async function GET(request: NextRequest) {
     if (!response.ok) return NextResponse.json({ ok: false }, { status: 500 })
     const data = await response.json()
 
-    const notes = (data.records ?? []).filter((record: any) => clinicRecordInScope(record.fields ?? {}, patientId, {patientId: F.PATIENT_ID, preview: F.PREVIEW_ONLY, key: F.NOTE_KEY})).filter((record: any) => !decodeClinicMaterialEvent(record.fields?.[F.NOTE])).map(mapNote)
+    const notes = (data.records ?? []).filter((record: any) => clinicRecordInScope(record.fields ?? {}, patientId, {patientId: activeFields().PATIENT_ID, preview: activeFields().PREVIEW_ONLY, key: activeFields().NOTE_KEY})).filter((record: any) => !decodeClinicMaterialEvent(record.fields?.[activeFields().NOTE])).map(mapNote)
 
     return NextResponse.json({ ok: true, notes })
   } catch (error) {
@@ -207,19 +207,19 @@ export async function POST(request: NextRequest) {
     const patientName = String(patient.fields['Nombre Completo'] ?? 'Paciente')
 
     const fields: Record<string, unknown> = {
-      [F.NOTE_KEY]: noteKey,
-      [F.PATIENT]: [patientId],
-      [F.PATIENT_ID]: patientId,
-      [F.PATIENT_NAME]: patientName,
-      [F.NOTE_AT]: now,
-      [F.AUTHOR_EMAIL]: actor.email,
-      [F.AUTHOR_LABEL]: 'Rom / Founder',
-      [F.NOTE_TYPE]: noteType,
-      [F.NOTE]: note,
-      [F.FOLLOWUP_REQUIRED]: followupRequired,
-      [F.PREVIEW_ONLY]: clinicUsesPreviewRecords(),
+      [activeFields().NOTE_KEY]: noteKey,
+      [activeFields().PATIENT]: [patientId],
+      [activeFields().PATIENT_ID]: patientId,
+      [activeFields().PATIENT_NAME]: patientName,
+      [activeFields().NOTE_AT]: now,
+      [activeFields().AUTHOR_EMAIL]: actor.email,
+      [activeFields().AUTHOR_LABEL]: 'Rom / Founder',
+      [activeFields().NOTE_TYPE]: noteType,
+      [activeFields().NOTE]: note,
+      [activeFields().FOLLOWUP_REQUIRED]: followupRequired,
+      [activeFields().PREVIEW_ONLY]: clinicUsesPreviewRecords(),
     }
-    if (followupDate) fields[F.FOLLOWUP_DATE] = followupDate
+    if (followupDate) fields[activeFields().FOLLOWUP_DATE] = followupDate
     const visibilityField = activeFields().VISIBILITY
     if (visibilityField) fields[visibilityField] = 'Solo personal'
 
@@ -248,7 +248,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: 'verify_failed' }, { status: 500 })
     }
     const rawSavedNote = await verifyResponse.json()
-    if (!clinicRecordInScope(rawSavedNote.fields ?? {}, patientId, {patientId: F.PATIENT_ID, preview: F.PREVIEW_ONLY, key: F.NOTE_KEY})) return NextResponse.json({ ok: false, error: 'verify_failed' }, { status: 500 })
+    if (!clinicRecordInScope(rawSavedNote.fields ?? {}, patientId, {patientId: activeFields().PATIENT_ID, preview: activeFields().PREVIEW_ONLY, key: activeFields().NOTE_KEY})) return NextResponse.json({ ok: false, error: 'verify_failed' }, { status: 500 })
     const savedNote = mapNote(rawSavedNote)
     if (!savedNote.id || (followupDate && savedNote.followupDate !== followupDate)) {
       console.error('clinic_notes_verify_failed', { hasRecord: Boolean(savedNote.id), expectedDate: Boolean(followupDate) })
@@ -280,11 +280,11 @@ export async function PATCH(request: NextRequest) {
     })
     if (!currentResponse.ok) return NextResponse.json({ ok: false, error: 'followup_not_found' }, { status: 404 })
     const current = await currentResponse.json()
-    if (!clinicRecordInScope(current.fields ?? {}, patientId, {patientId: F.PATIENT_ID, preview: F.PREVIEW_ONLY, key: F.NOTE_KEY})) {
+    if (!clinicRecordInScope(current.fields ?? {}, patientId, {patientId: activeFields().PATIENT_ID, preview: activeFields().PREVIEW_ONLY, key: activeFields().NOTE_KEY})) {
       return NextResponse.json({ ok: false, error: 'patient_mismatch' }, { status: 403 })
     }
 
-    const existingMessageDraft = decodeClinicMessageDraft(current.fields?.[F.NOTE])
+    const existingMessageDraft = decodeClinicMessageDraft(current.fields?.[activeFields().NOTE])
     if (body.kind === 'messageDraft') {
       if (!existingMessageDraft) return NextResponse.json({ ok: false, error: 'not_message_draft' }, { status: 400 })
       const messageBody = safeText(body.messageBody) || existingMessageDraft.body
@@ -306,8 +306,8 @@ export async function PATCH(request: NextRequest) {
           records: [{
             id: recordId,
             fields: {
-              [F.NOTE]: encodeClinicMessageDraft({ channel, purpose, status, subject, body: messageBody }),
-              [F.FOLLOWUP_REQUIRED]: false,
+              [activeFields().NOTE]: encodeClinicMessageDraft({ channel, purpose, status, subject, body: messageBody }),
+              [activeFields().FOLLOWUP_REQUIRED]: false,
             },
           }],
           typecast: true,
@@ -317,7 +317,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ ok: true, updated: true })
     }
 
-    const existing = decodeClinicFollowup(current.fields?.[F.NOTE])
+    const existing = decodeClinicFollowup(current.fields?.[activeFields().NOTE])
     if (!existing) return NextResponse.json({ ok: false, error: 'not_structured_followup' }, { status: 400 })
 
     const action = safeText(body.action) || existing.action
@@ -329,10 +329,10 @@ export async function PATCH(request: NextRequest) {
       : existing.status
     const followupDate = safeText(body.followupDate, 20)
     const fields: Record<string, unknown> = {
-      [F.NOTE]: encodeClinicFollowup({ action, priority, status }),
-      [F.FOLLOWUP_REQUIRED]: clinicFollowupIsPending(status),
+      [activeFields().NOTE]: encodeClinicFollowup({ action, priority, status }),
+      [activeFields().FOLLOWUP_REQUIRED]: clinicFollowupIsPending(status),
     }
-    if (followupDate) fields[F.FOLLOWUP_DATE] = followupDate
+    if (followupDate) fields[activeFields().FOLLOWUP_DATE] = followupDate
 
     const response = await fetch(baseUrl(), {
       method: 'PATCH',
