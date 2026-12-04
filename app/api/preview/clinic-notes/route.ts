@@ -61,8 +61,9 @@ const PRODUCTION_FIELDS = {
   VISIBILITY: 'fldKZIO51HKtOBDCK',
 } as const
 
+type ClinicNoteFieldMap = { [K in keyof typeof PREVIEW_FIELDS]: string } & { VISIBILITY?: string }
 function activeTableId() { return clinicUsesPreviewRecords() ? PREVIEW_TABLE_ID : PRODUCTION_TABLE_ID }
-function activeFields() { return clinicUsesPreviewRecords() ? PREVIEW_FIELDS : PRODUCTION_FIELDS }
+function activeFields(): ClinicNoteFieldMap { return clinicUsesPreviewRecords() ? PREVIEW_FIELDS : PRODUCTION_FIELDS }
 
 function clinicEnvironment() {
   return {
@@ -219,7 +220,7 @@ export async function POST(request: NextRequest) {
       [F.PREVIEW_ONLY]: clinicUsesPreviewRecords(),
     }
     if (followupDate) fields[F.FOLLOWUP_DATE] = followupDate
-    const visibilityField = (activeFields() as Record<string, string>).VISIBILITY
+    const visibilityField = activeFields().VISIBILITY
     if (visibilityField) fields[visibilityField] = 'Solo personal'
 
     const response = await fetch(`${baseUrl()}?returnFieldsByFieldId=true`, {
