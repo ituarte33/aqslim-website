@@ -34,9 +34,11 @@ type HomeViewProps = {
   data: PatientPortalData
   demo?: boolean
   demoProfileId?: string
+  showRestaurant?: boolean
+  showFridge?: boolean
 }
 
-export function MyAqslimHomeView({ data, demo = false, demoProfileId }: HomeViewProps) {
+export function MyAqslimHomeView({ data, demo = false, demoProfileId, showRestaurant = false, showFridge = false }: HomeViewProps) {
   const [language] = usePortalLanguage(data.language, data.clienteId)
   const es = language === 'es'
   const today = new Intl.DateTimeFormat(es ? 'es-MX' : 'en-US', {
@@ -127,17 +129,23 @@ export function MyAqslimHomeView({ data, demo = false, demoProfileId }: HomeView
           <Link href="/food-scanner#food-history" className={styles.mealHistory}>
             {es ? 'Ver historial' : 'View history'} <ChevronIcon />
           </Link>
-          <div className={styles.mealExplore}>
-            <p>{es ? 'Explora antes de elegir' : 'Explore before choosing'}</p>
-            <Link href="/my-aqslim/pilot/restaurant" className={styles.mealExploreLink}>
-              <span>{es ? '¿Qué puedo comer aquí?' : 'What can I eat here?'}</span>
-              <ChevronIcon />
-            </Link>
-            <Link href="/my-aqslim/pilot/fridge" className={styles.mealExploreLink}>
-              <span>{es ? 'Recetas de mi refrigerador' : 'Recipes from my refrigerator'}</span>
-              <ChevronIcon />
-            </Link>
-          </div>
+          {(showRestaurant || showFridge) && (
+            <div className={styles.mealExplore}>
+              <p>{es ? 'Explora antes de elegir' : 'Explore before choosing'}</p>
+              {showRestaurant && (
+                <Link href="/my-aqslim/pilot/restaurant" className={styles.mealExploreLink}>
+                  <span>{es ? '¿Qué puedo comer aquí?' : 'What can I eat here?'}</span>
+                  <ChevronIcon />
+                </Link>
+              )}
+              {showFridge && (
+                <Link href="/my-aqslim/pilot/fridge" className={styles.mealExploreLink}>
+                  <span>{es ? 'Recetas de mi refrigerador' : 'Recipes from my refrigerator'}</span>
+                  <ChevronIcon />
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
