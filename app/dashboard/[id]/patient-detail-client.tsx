@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { patientAdministration } from '@/lib/clinic-patient-administration-policy'
@@ -304,46 +304,66 @@ function ConsultaTable({ consultations, columns, lang }: { consultations: Consul
   )
 }
 
-function NotesTab({ consultations, lang }: { consultations: Consulta[]; lang: 'es' | 'en' }) {
-  const withNotes = consultations.filter(
-    c => c.fields['Recomendaciones al Cliente'] || c.fields['Notas del Terapeuta']
-  )
-  if (withNotes.length === 0) {
+function NotesTab({ consultations, lang, patientId, isAdmin }: { consultations: Consulta[]; lang: 'es' | 'en'; patientId: string | null; isAdmin: boolean }) {
+  const [clinicNotes, setClinicNotes] = useState<Array<{
+    id: string
+    noteAt: string | null
+    noteType: string
+    note: string
+    followupRequired: boolean
+    followupDate: string | null
+    messageDraft?: { status?: string } | null
+  }>>([])
+  const [notesLoading, setNotesLoading] = useState(false)
+  const withNotes = consultations.filter(c => c.fields['Recomendaciones al Cliente'] || c.fields['Notas del Terapeuta'])
+
+  useEffect(() => {
+    if (!isAdmin || !patientId) return
+    let cancelled = false
+    setNotesLoading(true)
+    fetch(`/api/preview/clinic-notes?patientId=${encodeURIComponent(patientId)}`, { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!cancelled && data?.ok && Array.isArray(data.notes)) setClinicNotes(data.notes)
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setNotesLoading(false) })
+    return () => { cancelled = true }
+  }, [isAdmin, patientId])
+
+  if (withNotes.length === 0 && clinicNotes.length === 0 && !notesLoading) {
     return <p style={{ color: '#6A6560', fontSize: pt.base }}>{copy[lang].noNotes}</p>
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {withNotes.map(c => (
-        <div key={c.id} style={{
-          background: 'rgba(255,255,255,0.03)',
-          border: '1px solid rgba(255,255,255,0.08)',
-          padding: '20px 24px',
-        }}>
-          <div style={{ fontSize: pt.sm, color: '#C9A84C', letterSpacing: '0.12em', marginBottom: 14 }}>
-            {fmt(c.fields['Fecha Consulta'])}
-          </div>
+        <div key={c.id} style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', padding: '20px 24px' }}>
+          <div style={{ fontSize: pt.sm, color: '#C9A84C', letterSpacing: '0.12em', marginBottom: 14 }}>{fmt(c.fields['Fecha Consulta'])}</div>
           {c.fields['Recomendaciones al Cliente'] && (
             <div style={{ marginBottom: c.fields['Notas del Terapeuta'] ? 16 : 0 }}>
-              <div style={{ fontSize: pt.sm, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#9A9590', marginBottom: 6, fontFamily: pt.sans }}>
-                {copy[lang].notes.recomendaciones}
-              </div>
-              <p style={{ fontSize: pt.md, color: '#FAFAF8', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>
-                {String(c.fields['Recomendaciones al Cliente'])}
-              </p>
+              <div style={{ fontSize: pt.sm, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#9A9590', marginBottom: 6, fontFamily: pt.sans }}>{copy[lang].notes.recomendaciones}</div>
+              <p style={{ fontSize: pt.md, color: '#FAFAF8', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{String(c.fields['Recomendaciones al Cliente'])}</p>
             </div>
           )}
           {c.fields['Notas del Terapeuta'] && (
             <div>
-              <div style={{ fontSize: pt.sm, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#9A9590', marginBottom: 6, fontFamily: pt.sans }}>
-                {copy[lang].notes.notas}
-              </div>
-              <p style={{ fontSize: pt.md, color: '#FAFAF8', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>
-                {String(c.fields['Notas del Terapeuta'])}
-              </p>
+              <div style={{ fontSize: pt.sm, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#9A9590', marginBottom: 6, fontFamily: pt.sans }}>{copy[lang].notes.notas}</div>
+              <p style={{ fontSize: pt.md, color: '#FAFAF8', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{String(c.fields['Notas del Terapeuta'])}</p>
             </div>
           )}
         </div>
       ))}
+      {isAdmin && clinicNotes.map(note => (
+        <div key={note.id} style={{ background: 'rgba(201,168,76,0.04)', border: '1px solid rgba(201,168,76,0.22)', padding: '20px 24px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', fontSize: pt.sm, color: '#C9A84C', letterSpacing: '0.08em', marginBottom: 12 }}>
+            <span>{note.noteAt ? new Date(note.noteAt).toLocaleString(lang === 'es' ? 'es-US' : 'en-US') : '—'} · {note.noteType}</span>
+            {note.messageDraft?.status && <span>{lang === 'es' ? 'Mensaje' : 'Message'} · {note.messageDraft.status}</span>}
+            {note.followupRequired && <span>{lang === 'es' ? 'Seguimiento pendiente' : 'Follow-up pending'}{note.followupDate ? ` · ${note.followupDate}` : ''}</span>}
+          </div>
+          <p style={{ fontSize: pt.md, color: '#FAFAF8', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{note.note}</p>
+        </div>
+      ))}
+      {notesLoading && <p style={{ color: '#6A6560', fontSize: pt.base }}>{lang === 'es' ? 'Cargando historial de notas…' : 'Loading note history…'}</p>}
     </div>
   )
 }
@@ -635,7 +655,7 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
             {activeTab === 'weight' && <ConsultaTable consultations={consultations} columns={WEIGHT_COLS} lang={lang} />}
             {activeTab === 'measurements' && <ConsultaTable consultations={consultations} columns={MEASUREMENTS_COLS} lang={lang} />}
             {activeTab === 'wellness' && <ConsultaTable consultations={consultations} columns={WELLNESS_COLS} lang={lang} />}
-            {activeTab === 'notes' && <NotesTab consultations={consultations} lang={lang} />}
+            {activeTab === 'notes' && <NotesTab consultations={consultations} lang={lang} patientId={patient?.id ?? null} isAdmin={isAdmin} />}
             {activeTab === 'cuestionario' && <CuestionarioTab cuestionarios={cuestionarios} lang={lang} />}
 
             {!isAdmin && (
