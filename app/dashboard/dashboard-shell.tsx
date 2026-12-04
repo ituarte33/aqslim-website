@@ -52,7 +52,7 @@ export function DashboardShell({ user, lang, setLang, isolatedPreview = false, c
   })
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0A0A0A', color: '#FAFAF8' }}>
+    <div className="dashboard-content" style={{ minHeight: '100vh', background: '#0A0A0A', color: '#FAFAF8' }}>
       <header style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '0 40px', height: 64,
