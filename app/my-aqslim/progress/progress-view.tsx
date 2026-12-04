@@ -1,5 +1,6 @@
 'use client'
 
+import { formatClinicDate } from '@/lib/clinic-date'
 import Link from 'next/link'
 import type { PatientPortalData } from '@/lib/patient-portal'
 import { demoProfilePath } from '@/lib/demo-profile-route'
@@ -16,14 +17,13 @@ import { usePortalLanguage } from '../use-portal-language'
 import styles from '../portal.module.css'
 import { ProgressChart } from './progress-chart'
 
-function formatDate(value: string | null, language: 'es' | 'en', includeYear = true, calendarDate = false) {
+function formatDate(value: string | null, language: 'es' | 'en', includeYear = true) {
   if (!value) return language === 'es' ? 'Por confirmar' : 'To be confirmed'
-  return new Intl.DateTimeFormat(language === 'es' ? 'es-MX' : 'en-US', {
-    timeZone: calendarDate && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : 'America/Los_Angeles',
+  return formatClinicDate(value, language, {
     month: 'short',
     day: 'numeric',
     year: includeYear ? 'numeric' : undefined,
-  }).format(new Date(value))
+  })
 }
 
 function formatWeight(value: number | null, unit: 'lb' | 'kg') {
@@ -84,7 +84,7 @@ export function ProgressView({ data, demo = false, demoProfileId }: ProgressView
         <div className={styles.progressMetric}>
           <span>{es ? 'Peso actual' : 'Current weight'}</span>
           <strong>{formatWeight(data.currentWeight, data.unit)}</strong>
-          <small>{formatDate(latest?.date ?? null, language, true, latest?.calendarDate)}</small>
+          <small>{formatDate(latest?.date ?? null, language)}</small>
           <b>{percent}</b>
           <em>{es ? 'de tu peso inicial' : 'of starting weight'}</em>
         </div>
@@ -110,7 +110,7 @@ export function ProgressView({ data, demo = false, demoProfileId }: ProgressView
           <div className={styles.roundIcon}><BuildingIcon /></div>
           <div className={styles.measurementValue}>
             <strong>{formatWeight(data.currentWeight, data.unit)}</strong>
-            <span>{formatDate(latest?.date ?? null, language, true, latest?.calendarDate)}</span>
+            <span>{formatDate(latest?.date ?? null, language)}</span>
             <b>{formatSource(latest?.source, language, demo)}</b>
           </div>
           <div className={styles.sourceText}>
@@ -152,7 +152,7 @@ export function ProgressView({ data, demo = false, demoProfileId }: ProgressView
           <div className={styles.historyRows}>
             {[...data.measurements].reverse().map(measurement => (
               <div key={measurement.id}>
-                <span>{measurement.label || formatDate(measurement.date, language, true, measurement.calendarDate)}</span>
+                <span>{measurement.label || formatDate(measurement.date, language)}</span>
                 <strong>{formatWeight(measurement.weight, data.unit)}</strong>
                 <small><BuildingIcon />{formatSource(measurement.source, language, demo)}</small>
               </div>

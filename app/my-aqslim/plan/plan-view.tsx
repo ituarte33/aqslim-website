@@ -12,12 +12,11 @@ import styles from '../portal.module.css'
 type PlanViewProps = {
   data: PatientPortalData
   demo?: boolean
-  calendarDates?: boolean
 }
 
-export function PlanView({ data, demo = false, calendarDates = false }: PlanViewProps) {
+export function PlanView({ data, demo = false }: PlanViewProps) {
   const [language] = usePortalLanguage(data.language, data.clienteId)
-  const formatDate = (value: string | null, locale: 'es' | 'en') => formatPortalPlanDate(value, locale, calendarDates)
+  const formatDate = (value: string | null, locale: 'es' | 'en') => formatPortalPlanDate(value, locale, true)
   const es = language === 'es'
   const plan = data.planName || data.phase || (es ? 'Por confirmar' : 'To be confirmed')
   const planTitle = plan
