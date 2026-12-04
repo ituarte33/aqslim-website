@@ -85,7 +85,7 @@ type ColDef = {
   field: keyof Consulta['fields']
   colKey?: string
   label?: string
-  render?: (c: Consulta, i: number, all: Consulta[]) => string
+  render?: (c: Consulta, i: number, all: Consulta[], heightCm?: number) => string
 }
 
 const WEIGHT_COLS: ColDef[] = [
@@ -133,7 +133,7 @@ const WEIGHT_COLS: ColDef[] = [
     },
   },
   { field: '% Grasa Corporal' },
-  { field: 'IMC' },
+  { field: 'IMC', render: (c, _i, _all, heightCm) => { const kg = Number(c.fields['Peso (kg)']); return Number.isFinite(kg) && kg > 0 && heightCm && heightCm > 0 ? (kg / ((heightCm / 100) ** 2)).toFixed(1) : '—' } },
 ]
 
 const MEASUREMENTS_COLS: ColDef[] = [
@@ -248,7 +248,7 @@ function CuestionarioTab({ cuestionarios, lang }: { cuestionarios: CuestionarioS
   )
 }
 
-function ConsultaTable({ consultations, columns, lang }: { consultations: Consulta[]; columns: ColDef[]; lang: 'es' | 'en' }) {
+function ConsultaTable({ consultations, columns, lang, heightCm }: { consultations: Consulta[]; columns: ColDef[]; lang: 'es' | 'en'; heightCm?: number }) {
   const router = useRouter()
   if (consultations.length === 0) {
     return <p style={{ color: '#6A6560', fontSize: pt.base }}>{copy[lang].noConsultas}</p>
@@ -293,7 +293,7 @@ function ConsultaTable({ consultations, columns, lang }: { consultations: Consul
                   padding: '12px 16px', whiteSpace: 'nowrap',
                   color: col.field === 'Fecha Consulta' ? '#FAFAF8' : '#9A9590',
                 }}>
-                  {col.render ? col.render(c, i, consultations) : fmt(c.fields[col.field])}
+                  {col.render ? col.render(c, i, consultations, heightCm) : fmt(c.fields[col.field])}
                 </td>
               ))}
             </tr>
@@ -484,7 +484,7 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
               ← {t.patients}
             </button>
           )}
-          <Link href="/" style={{
+          <Link href="/dashboard" style={{
             color: '#9A9590', fontSize: pt.sm, letterSpacing: '0.12em',
             textTransform: 'uppercase', textDecoration: 'none',
             fontFamily: pt.sans, transition: 'color 0.15s',
@@ -562,6 +562,7 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
                       {t.editPatient}
                     </Link>
                     <Link href={`/dashboard/plans?clienteId=${patient.id}`} style={{ color: '#C9A84C', padding: '12px 24px', border: '1px solid #66552d' }}>Plan y guía</Link>
+                    <Link href={`/dashboard/${patient.id}/reporte`} style={{ color: '#C9A84C', padding: '12px 24px', border: '1px solid #66552d' }}>{lang === 'es' ? 'Reporte imprimible' : 'Printable report'}</Link>
                   </>
                 )}
                 <button
@@ -652,7 +653,7 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
               ))}
             </div>
 
-            {activeTab === 'weight' && <ConsultaTable consultations={consultations} columns={WEIGHT_COLS} lang={lang} />}
+            {activeTab === 'weight' && <ConsultaTable consultations={consultations} columns={WEIGHT_COLS} lang={lang} heightCm={Number(patient?.fields['Estatura (cm)']) || undefined} />}
             {activeTab === 'measurements' && <ConsultaTable consultations={consultations} columns={MEASUREMENTS_COLS} lang={lang} />}
             {activeTab === 'wellness' && <ConsultaTable consultations={consultations} columns={WELLNESS_COLS} lang={lang} />}
             {activeTab === 'notes' && <NotesTab consultations={consultations} lang={lang} patientId={patient?.id ?? null} isAdmin={isAdmin} />}
