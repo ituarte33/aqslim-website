@@ -1,5 +1,6 @@
 'use client'
 
+import { formatClinicDate } from '@/lib/clinic-date'
 import Link from 'next/link'
 import type { PatientPortalData } from '@/lib/patient-portal'
 import { demoProfilePath } from '@/lib/demo-profile-route'
@@ -18,12 +19,11 @@ import { ProgressChart } from './progress-chart'
 
 function formatDate(value: string | null, language: 'es' | 'en', includeYear = true) {
   if (!value) return language === 'es' ? 'Por confirmar' : 'To be confirmed'
-  return new Intl.DateTimeFormat(language === 'es' ? 'es-MX' : 'en-US', {
-    timeZone: 'America/Los_Angeles',
+  return formatClinicDate(value, language, {
     month: 'short',
     day: 'numeric',
     year: includeYear ? 'numeric' : undefined,
-  }).format(new Date(value))
+  })
 }
 
 function formatWeight(value: number | null, unit: 'lb' | 'kg') {

@@ -1,5 +1,6 @@
 'use client'
 
+import { formatClinicDate } from '@/lib/clinic-date'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { PatientPortalData } from '@/lib/patient-portal'
@@ -13,12 +14,11 @@ import guidanceStyles from './daily-guidance.module.css'
 
 function formatDate(value: string | null, language: 'es' | 'en', options?: Intl.DateTimeFormatOptions) {
   if (!value) return language === 'es' ? 'Por confirmar' : 'To be confirmed'
-  return new Intl.DateTimeFormat(language === 'es' ? 'es-MX' : 'en-US', {
-    timeZone: 'America/Los_Angeles',
+  return formatClinicDate(value, language, {
     month: 'long',
     day: 'numeric',
     ...options,
-  }).format(new Date(value))
+  })
 }
 
 function formatWeight(value: number | null, unit: 'lb' | 'kg') {

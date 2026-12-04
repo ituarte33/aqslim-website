@@ -1,3 +1,4 @@
+import { formatClinicDate } from '@/lib/clinic-date'
 import type { PortalMeasurement } from '@/lib/patient-portal'
 import styles from '../portal.module.css'
 
@@ -9,11 +10,10 @@ type Props = {
 
 function formatShortDate(value: string | null, language: 'es' | 'en') {
   if (!value) return '—'
-  return new Intl.DateTimeFormat(language === 'es' ? 'es-MX' : 'en-US', {
-    timeZone: 'America/Los_Angeles',
+  return formatClinicDate(value, language, {
     month: 'short',
     day: 'numeric',
-  }).format(new Date(value))
+  })
 }
 
 export function ProgressChart({ measurements, language, unit }: Props) {
