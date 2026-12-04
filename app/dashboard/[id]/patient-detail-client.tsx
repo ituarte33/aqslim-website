@@ -461,7 +461,7 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
               ← {t.patients}
             </button>
           )}
-          <Link href="/" style={{
+          <Link href="/dashboard" style={{
             color: '#9A9590', fontSize: pt.sm, letterSpacing: '0.12em',
             textTransform: 'uppercase', textDecoration: 'none',
             fontFamily: pt.sans, transition: 'color 0.15s',
