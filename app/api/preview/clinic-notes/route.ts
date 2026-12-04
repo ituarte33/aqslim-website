@@ -27,9 +27,10 @@ import {
   type ClinicMessageStatus,
 } from '@/lib/clinic-message-draft'
 
-const TABLE_ID = 'tbljMLa7RCRzBYZBI'
+const PREVIEW_TABLE_ID = 'tbljMLa7RCRzBYZBI'
+const PRODUCTION_TABLE_ID = 'tbl3Hx9i16I4whA4B'
 
-const F = {
+const PREVIEW_FIELDS = {
   NOTE_KEY: 'fldRePC6iOWS18huz',
   PATIENT: 'fldelIlWTfLuMEqfQ',
   PATIENT_ID: 'fldbQwEqdKsNFn3Ke',
@@ -44,6 +45,25 @@ const F = {
   PREVIEW_ONLY: 'fldXhnn0sn0z3XMSX',
 } as const
 
+const PRODUCTION_FIELDS = {
+  NOTE_KEY: 'fldsOPYMqQ85cQTQv',
+  PATIENT: 'fldxX5aCTzzl4HeS1',
+  PATIENT_ID: 'fldWThDBAYvNOHbJZ',
+  PATIENT_NAME: 'fldYs996yCq02KjAO',
+  NOTE_AT: 'fld98xtlGoZ3xmbyB',
+  AUTHOR_EMAIL: 'fldjCJhhDH7CcLDta',
+  AUTHOR_LABEL: 'fldfwu4KDgNOpXRoD',
+  NOTE_TYPE: 'fldlnABHjVHZaKH6d',
+  NOTE: 'fldJWmF7g63ooM8zT',
+  FOLLOWUP_REQUIRED: 'fldE02x3gOJxg3ixy',
+  FOLLOWUP_DATE: 'fldd27ANQN6xL9bJm',
+  PREVIEW_ONLY: 'flddqBm5AxBaXZSpU',
+  VISIBILITY: 'fldKZIO51HKtOBDCK',
+} as const
+
+function activeTableId() { return clinicUsesPreviewRecords() ? PREVIEW_TABLE_ID : PRODUCTION_TABLE_ID }
+function activeFields() { return clinicUsesPreviewRecords() ? PREVIEW_FIELDS : PRODUCTION_FIELDS }
+
 function clinicEnvironment() {
   return {
     VERCEL_ENV: process.env.VERCEL_ENV,
@@ -52,7 +72,7 @@ function clinicEnvironment() {
 }
 
 function baseUrl() {
-  return `https://api.airtable.com/v0/${process.env.AIRTABLE_BASE_ID}/${TABLE_ID}`
+  return `https://api.airtable.com/v0/${process.env.AIRTABLE_BASE_ID}/${activeTableId()}`
 }
 
 function headers() {
@@ -80,7 +100,7 @@ function escapeFormula(value: string) {
 }
 
 function mapNote(record: any) {
-  const rawNote = record?.fields?.[F.NOTE] ?? ''
+  const rawNote = record?.fields?.[activeFields().NOTE] ?? ''
   const fast36 = decodeClinicFast36(rawNote, record?.id ?? '')
   const followup = decodeClinicFollowup(rawNote)
   const messageDraft = decodeClinicMessageDraft(rawNote)
@@ -199,6 +219,8 @@ export async function POST(request: NextRequest) {
       [F.PREVIEW_ONLY]: clinicUsesPreviewRecords(),
     }
     if (followupDate) fields[F.FOLLOWUP_DATE] = followupDate
+    const visibilityField = (activeFields() as Record<string, string>).VISIBILITY
+    if (visibilityField) fields[visibilityField] = 'Solo personal'
 
     const response = await fetch(`${baseUrl()}?returnFieldsByFieldId=true`, {
       method: 'POST',
