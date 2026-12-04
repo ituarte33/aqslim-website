@@ -2413,3 +2413,14 @@ body.aqb-fullscreen-active {
   .flw-summary-count { margin-left: 0; }
   .flw-row { flex-direction: column; align-items: flex-start; gap: 6px; }
 }
+
+/* Readable links inside the dark clinic dashboard */
+.dashboard-content main a:link,
+.dashboard-content main a:visited {
+  color: #E2C87A;
+}
+.dashboard-content main a:hover,
+.dashboard-content main a:focus-visible {
+  color: #FAFAF8;
+  text-decoration-color: #C9A84C;
+}
