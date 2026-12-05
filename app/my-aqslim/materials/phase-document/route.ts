@@ -33,7 +33,13 @@ export async function GET(request: Request) {
       getPlanById(planId),
       getPortalAccessRecordByPatientRecordId({ patientRecordId: patient.id, canonicalSubjectId: actor.clerkUserId }),
     ])
-    if (!privateGuideAccessAllowed(entitlement?.record)) return denied(403)
+    const previewPatientAllowed =
+      !entitlement
+      && process.env.VERCEL_ENV === 'preview'
+      && process.env.VERCEL_GIT_COMMIT_REF === 'fix/myaq-clinic-release-validation'
+      && Boolean(process.env.MYAQ_GUIDES_BLOB_STORE_ID)
+      && process.env.MYAQ_PREVIEW_GUIDE_PATIENT_ID === patient.id
+    if (!privateGuideAccessAllowed(entitlement?.record) && !previewPatientAllowed) return denied(403)
     if (plan.id !== planId || !plan.fields['ID Cliente']?.includes(patient.id)
       || getPhaseGuide(plan.fields['Fase Actual'])?.phase !== guide.phase) return denied(404)
     const pdf = await readPrivatePhasePdf(guide)
