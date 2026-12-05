@@ -32,11 +32,11 @@ test('clinic portal-basic clients can read their guide without an AI subscriptio
   assert.equal(privateGuideAccessAllowed({ ...record, lastCompletedVisit: null }, now), false)
 })
 
-async function loadRoute(file: string, mocks: Record<string, unknown>) {
+async function loadRoute(file: string, mocks: Record<string, unknown>, env: Record<string, string> = {}) {
   const source = await readFile(new URL(file, import.meta.url), 'utf8')
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const exports: Record<string, Function> = {}
-  vm.runInNewContext(code, { exports, require: (id: string) => { assert.ok(id in mocks, `Missing mock: ${id}`); return mocks[id] }, Response, URL, Uint8Array, Error, Buffer, ReadableStream })
+  vm.runInNewContext(code, { exports, require: (id: string) => { assert.ok(id in mocks, `Missing mock: ${id}`); return mocks[id] }, Response, URL, Uint8Array, Error, Buffer, ReadableStream, process: { env } })
   return exports
 }
 
@@ -44,6 +44,7 @@ test('PDF delivery checks session, ownership, access and current phase before re
   const patientId = 'rec12345678901234', planId = 'rec22345678901234'
   let enabled = true, loggedIn = true, owner = true, ambiguous = false, allowed = true, storeFailure = false, missingPdf = false
   let phase = 'Jing', linked = true, reads = 0
+  const env: Record<string, string> = {}
   const route = await loadRoute('../app/my-aqslim/materials/phase-document/route.ts', {
     '@/lib/auth': {
       AuthorizationError,
@@ -52,11 +53,10 @@ test('PDF delivery checks session, ownership, access and current phase before re
     },
     '@/lib/airtable': { getPlanById: async (id: string) => { assert.equal(id, planId); return { id, fields: { 'Fase Actual': phase, 'ID Cliente': linked ? [patientId] : ['rec33333333333333'] } } } },
     '@/lib/preview-entitlement-store': { getPortalAccessRecordByPatientRecordId: async (input: {patientRecordId: string; canonicalSubjectId: string}) => { assert.equal(input.patientRecordId, patientId); assert.equal(input.canonicalSubjectId, 'synthetic-user'); if (storeFailure) throw new Error('backend detail'); return allowed ? { record: activeRecord() } : null } },
-    '@/lib/clinic-runtime-policy': { clinicRuntimeEnvironment: () => ({}), isClinicRuntimeEnvironment: () => enabled },
     '@/lib/phase-materials': { getPhaseGuide: (value: string) => ['Jing','Qi','Xue','Yang Sheng'].includes(value) ? { phase: value } : null },
     '@/lib/private-phase-guide-policy': { ...guidePolicy, privateGuideAccessAllowed: (record: unknown) => Boolean(record) },
-    '@/lib/private-phase-guide-store': { readPrivatePhasePdf: async (guide: { phase: string }) => { assert.equal(guide.phase, phase); reads++; return missingPdf ? null : new TextEncoder().encode('%PDF-synthetic') } },
-  })
+    '@/lib/private-phase-guide-store': { privatePhaseGuidesEnabled: () => enabled, readPrivatePhasePdf: async (guide: { phase: string }) => { assert.equal(guide.phase, phase); reads++; return missingPdf ? null : new TextEncoder().encode('%PDF-synthetic') } },
+  }, env)
   const request = (query = 'phase=jing') => new Request(`https://example.test/my-aqslim/materials/phase-document?${query}`)
   enabled = false; assert.equal((await route.GET(request())).status, 404); enabled = true
   loggedIn = false; assert.equal((await route.GET(request())).status, 401); loggedIn = true
@@ -89,6 +89,18 @@ test('PDF delivery checks session, ownership, access and current phase before re
     }
   }
   for (const slug of ['__proto__', 'constructor', '', 'Jing', '../qi']) assert.equal((await route.GET(request(`phase=${slug}`))).status, 404)
+  phase = 'Jing'
+  allowed = false
+  env.VERCEL_ENV = 'preview'
+  env.VERCEL_GIT_COMMIT_REF = 'fix/myaq-clinic-release-validation'
+  env.MYAQ_GUIDES_BLOB_STORE_ID = 'store_test'
+  env.MYAQ_PREVIEW_GUIDE_PATIENT_ID = 'rec33333333333333'
+  assert.equal((await route.GET(request())).status, 403)
+  env.MYAQ_PREVIEW_GUIDE_PATIENT_ID = patientId
+  assert.equal((await route.GET(request())).status, 200)
+  env.VERCEL_ENV = 'production'
+  assert.equal((await route.GET(request())).status, 403)
+
 })
 
 test('guide import rejects other identities, cross-origin requests and unapproved files without changing clinical data', async () => {
@@ -129,6 +141,7 @@ test('private storage validates per-phase bytes, bounds the body, never overwrit
   let puts = 0, corrupt = false, cancelled = false
   const store = await loadRoute('../lib/private-phase-guide-store.ts', {
     'server-only': {}, 'node:crypto': { createHash }, './private-phase-guide-policy.ts': guidePolicy,
+    './clinic-runtime-policy.ts': { clinicRuntimeEnvironment: () => ({}), isClinicRuntimeEnvironment: () => true },
     '@vercel/blob': {
       get: async (path: string, options: {access: string}) => {
         assert.equal(options.access, 'private')

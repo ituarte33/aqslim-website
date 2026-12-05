@@ -15,3 +15,16 @@ export function normalizeClinicIsoDate(value: unknown): string | null {
 
   return clean
 }
+
+export function formatClinicDate(
+  value: string,
+  language: 'es' | 'en',
+  options: Intl.DateTimeFormatOptions,
+): string {
+  const calendarDate = normalizeClinicIsoDate(value)
+  // Date-only Airtable values are calendar days. Timestamps still use clinic time.
+  return new Intl.DateTimeFormat(language === 'es' ? 'es-MX' : 'en-US', {
+    ...options,
+    timeZone: calendarDate ? 'UTC' : 'America/Los_Angeles',
+  }).format(new Date(calendarDate ?? value))
+}

@@ -1,11 +1,25 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
+import { clinicRuntimeEnvironment, isClinicRuntimeEnvironment } from './clinic-runtime-policy.ts'
 import { get, put } from '@vercel/blob'
 import { PRIVATE_GUIDE_MAX_BYTES, type PrivatePhaseGuide } from './private-phase-guide-policy.ts'
 
 // An unconnected project has no access, even with this non-secret resource ID.
 const STORE_ID = 'store_kTNpZ9VqPWx4ByUt'
-const blobOptions = { access: 'private' as const, storeId: STORE_ID }
+function configuredGuideStoreId() {
+  const environment = process.env.VERCEL_ENV
+  return environment === 'preview' || environment === 'production'
+    ? process.env.MYAQ_GUIDES_BLOB_STORE_ID?.trim()
+    : undefined
+}
+
+export function privatePhaseGuidesEnabled() {
+  return (process.env.VERCEL_ENV === 'preview' && Boolean(configuredGuideStoreId())) || isClinicRuntimeEnvironment(clinicRuntimeEnvironment())
+}
+
+function blobOptions() {
+  return { access: 'private' as const, storeId: configuredGuideStoreId() || STORE_ID }
+}
 
 export function isApprovedGuidePdf(guide: PrivatePhaseGuide, bytes: Uint8Array) {
   return bytes.length > 5 && bytes.length <= PRIVATE_GUIDE_MAX_BYTES
@@ -34,7 +48,7 @@ export async function readBoundedGuideBody(body: ReadableStream<Uint8Array> | nu
 }
 
 export async function readPrivatePhasePdf(guide: PrivatePhaseGuide): Promise<Buffer | null> {
-  const result = await get(guide.pathname, blobOptions)
+  const result = await get(guide.pathname, blobOptions())
   if (!result) return null
   if (result.statusCode !== 200) throw new Error('GUIDE_UNAVAILABLE')
   const bytes = await readBoundedGuideBody(result.stream)
@@ -46,7 +60,7 @@ export async function importPrivatePhasePdf(guide: PrivatePhaseGuide, bytes: Uin
   if (!isApprovedGuidePdf(guide, bytes)) throw new Error('INVALID_GUIDE')
   if (await readPrivatePhasePdf(guide)) return
   await put(guide.pathname, Buffer.from(bytes), {
-    ...blobOptions, addRandomSuffix: false, allowOverwrite: false, contentType: 'application/pdf',
+    ...blobOptions(), addRandomSuffix: false, allowOverwrite: false, contentType: 'application/pdf',
   })
   const verified = await readPrivatePhasePdf(guide)
   if (!verified) throw new Error('GUIDE_UNAVAILABLE')
