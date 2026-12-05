@@ -1,5 +1,6 @@
 'use client'
 
+import { formatClinicDate } from '@/lib/clinic-date'
 import Link from 'next/link'
 import type { PatientPortalData } from '@/lib/patient-portal'
 import { CalendarIcon, ChevronIcon, InfoIcon, PlanIcon } from '../portal-icons'
@@ -9,12 +10,11 @@ import styles from '../portal.module.css'
 
 function formatDate(value: string | null, language: 'es' | 'en') {
   if (!value) return language === 'es' ? 'Por confirmar' : 'To be confirmed'
-  return new Intl.DateTimeFormat(language === 'es' ? 'es-MX' : 'en-US', {
-    timeZone: 'America/Los_Angeles',
+  return formatClinicDate(value, language, {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
-  }).format(new Date(value))
+  })
 }
 
 type PlanViewProps = {
