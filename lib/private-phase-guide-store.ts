@@ -6,16 +6,19 @@ import { PRIVATE_GUIDE_MAX_BYTES, type PrivatePhaseGuide } from './private-phase
 
 // An unconnected project has no access, even with this non-secret resource ID.
 const STORE_ID = 'store_kTNpZ9VqPWx4ByUt'
-function previewGuideStoreId() {
-  return process.env.VERCEL_ENV === 'preview' ? process.env.MYAQ_GUIDES_BLOB_STORE_ID?.trim() : undefined
+function configuredGuideStoreId() {
+  const environment = process.env.VERCEL_ENV
+  return environment === 'preview' || environment === 'production'
+    ? process.env.MYAQ_GUIDES_BLOB_STORE_ID?.trim()
+    : undefined
 }
 
 export function privatePhaseGuidesEnabled() {
-  return Boolean(previewGuideStoreId()) || isClinicRuntimeEnvironment(clinicRuntimeEnvironment())
+  return (process.env.VERCEL_ENV === 'preview' && Boolean(configuredGuideStoreId())) || isClinicRuntimeEnvironment(clinicRuntimeEnvironment())
 }
 
 function blobOptions() {
-  return { access: 'private' as const, storeId: previewGuideStoreId() || STORE_ID }
+  return { access: 'private' as const, storeId: configuredGuideStoreId() || STORE_ID }
 }
 
 export function isApprovedGuidePdf(guide: PrivatePhaseGuide, bytes: Uint8Array) {
