@@ -13,6 +13,7 @@ import {
   type PlanMaterialAttachment,
 } from '@/lib/materials-policy'
 import { phaseGuideMaterial, phaseGuideDocument } from '@/lib/phase-materials'
+import { privatePhaseGuidesEnabled } from '@/lib/private-phase-guide-store'
 import { isClinicRuntimeEnvironment } from '@/lib/clinic-runtime-policy'
 
 function validAttachment(value: AirtableAttachment): value is AirtableAttachment & PlanMaterialAttachment {
@@ -39,7 +40,7 @@ export const getPatientPortalMaterials = cache(async (
     : attachments
   const assignedMaterials = visiblePlanMaterials({ attachments: currentAttachments, kenkhoTier, weekInPhase })
   const phaseMaterial = phaseGuideMaterial(plan.fields['Fase Actual'])
-  const fullGuide = previewReview ? phaseGuideDocument(plan.fields['Fase Actual']) : null
+  const fullGuide = privatePhaseGuidesEnabled() ? phaseGuideDocument(plan.fields['Fase Actual']) : null
 
   return {
     kenkhoTier,
