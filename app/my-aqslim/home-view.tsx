@@ -57,7 +57,7 @@ export function MyAqslimHomeView({ data, demo = false, demoProfileId }: HomeView
     planName: data.planName,
   })[language]
   const buddyPath = demoProfilePath(demo ? '/my-aqslim/demo/buddy' : '/my-aqslim/buddy', demo, demoProfileId)
-  const guidanceHref = `${buddyPath}${buddyPath.includes('?') ? '&' : '?'}prompt=${encodeURIComponent(guidance.buddyPrompt)}`
+  const guidanceHref = `${buddyPath}${buddyPath.includes('?') ? '&' : '?'}${demo ? 'meal=auto' : `prompt=${encodeURIComponent(guidance.buddyPrompt)}`}`
 
   return (
     <PortalShell firstName={data.firstName} profileId={data.clienteId} initialLanguage={data.language} demo={demo} demoProfileId={demoProfileId}>
@@ -105,7 +105,7 @@ export function MyAqslimHomeView({ data, demo = false, demoProfileId }: HomeView
         </ul>
         <p className={guidanceStyles.note}>{guidance.note}</p>
         <Link href={guidanceHref} className={guidanceStyles.link}>
-          {es ? 'Ver recomendaciones completas' : 'View full recommendations'} <ChevronIcon />
+          {demo ? (es ? '¿Qué me recomiendas comer?' : 'What should I eat?') : (es ? 'Ver recomendaciones completas' : 'View full recommendations')} <ChevronIcon />
         </Link>
       </section>
 
