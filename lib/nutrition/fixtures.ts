@@ -225,6 +225,22 @@ export const JING_RECIPE_VARIANTS: readonly RecipeVariant[] = [
   }),
 ]
 
+// Preview-only variants derived from catalog entries JNG-007 and JNG-021.
+export const JING_FIRST_MEAL_PREVIEW_RECIPES: readonly RecipeVariant[] = [
+  recipe({
+    id: 'PIL-J09-E', familyId: 'PIL-J09', name: text("Bistec con ensalada fresca", "Steak with fresh salad"),
+    portion: text("150 g de bistec de sirloin cocido, 100 g de lechuga romana, 60 g de jitomate y 2 cucharaditas de aceite de oliva", "150 g cooked sirloin, 100 g romaine, 60 g tomato, and 2 teaspoons olive oil"),
+    slots: FIRST, band: 'E', minutes: 15, ingredients: ["sirloin","romaine","tomato","olive oil"],
+    nutrition: totals(434, 45.7, 25, 2.8),
+  }),
+  recipe({
+    id: 'PIL-J10-E', familyId: 'PIL-J10', name: text("Tacos de pollo en hojas de lechuga", "Chicken lettuce tacos"),
+    portion: text("200 g de pollo cocido, 100 g de lechuga romana, 60 g de jitomate y 2 cucharaditas de aceite de oliva", "200 g cooked chicken, 100 g romaine, 60 g tomato, and 2 teaspoons olive oil"),
+    slots: FIRST, band: 'E', minutes: 15, ingredients: ["chicken","romaine","tomato","olive oil"],
+    nutrition: totals(446, 63.8, 17.6, 2.8),
+  }),
+]
+
 function component(value: Omit<CompletionComponent, 'source' | 'status' | 'active'>): CompletionComponent {
   return { ...value, source: 'synthetic_fixture', status: 'approved', active: true }
 }
