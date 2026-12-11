@@ -98,18 +98,18 @@ export default async function DemoBuddyPage({ searchParams }: Props) {
         {showExclusionTest && (
           <p>
             {applyExclusions && (es ? 'Sin huevo, lácteos ni pescado. ' : 'Egg, dairy, and fish excluded. ')}
-            <Link href={`${path}&meal=${group?.slot ?? 'first_meal'}${applyExclusions ? '' : '&exclusions=egg-dairy-fish'}`}>
+            <a href={`${path}&meal=${group?.slot ?? 'first_meal'}${applyExclusions ? '' : '&exclusions=egg-dairy-fish'}`}>
               {applyExclusions
                 ? (es ? 'Volver a las restricciones del perfil' : 'Return to profile exclusions')
                 : (es ? 'Probar sin huevo, lácteos ni pescado' : 'Test without egg, dairy, or fish')}
-            </Link>
+            </a>
           </p>
         )}
         <nav aria-label={es ? 'Tipo de comida' : 'Meal type'}>
           <ul>
             {plan.groups.map(item => (
               <li key={item.slot}>
-                <Link aria-current={item === group ? 'page' : undefined} href={`${path}&meal=${item.slot}${exclusionsQuery}`}>
+                <a aria-current={item === group ? 'page' : undefined} href={`${path}&meal=${item.slot}${exclusionsQuery}`}>
                   {labels[item.slot]}
                 </Link>
               </li>
