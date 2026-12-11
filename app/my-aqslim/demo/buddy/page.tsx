@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { buildGuidedPlan } from '@/lib/nutrition/assembler'
+import { JING_COMPLETION_COMPONENTS, JING_FIRST_MEAL_PREVIEW_RECIPES, JING_RECIPE_VARIANTS } from '@/lib/nutrition/fixtures'
 import type { MealSlot } from '@/lib/nutrition/types'
 import { redirect } from 'next/navigation'
 import { getRole } from '@/lib/auth'
@@ -39,19 +41,39 @@ const PREPARATION: Record<string, Record<'es' | 'en', readonly string[]>> = {
     es: ["Forma una hamburguesa con la porción de carne molida.","Cocínala completamente en sartén o parrilla.","Sirve sobre la lechuga romana y el jitomate con los ingredientes indicados en tu variante."],
     en: ["Shape the ground beef portion into a patty.","Cook it through in a skillet or on a grill.","Serve over romaine and tomato with the ingredients listed for your variant."],
   },
+  'PIL-J09': {
+    es: ['Cocina el bistec y corta la porción medida en tiras.', 'Pica la lechuga romana y el jitomate.', 'Mezcla la ensalada con el aceite medido y sírvela con el bistec.'],
+    en: ['Cook the steak and slice the measured portion into strips.', 'Chop the romaine and tomato.', 'Toss the salad with the measured oil and serve it with the steak.'],
+  },
+  'PIL-J10': {
+    es: ['Separa y lava hojas de lechuga romana.', 'Deshebra el pollo cocido y mézclalo con jitomate picado y el aceite medido.', 'Reparte la mezcla entre las hojas y sírvelas como tacos.'],
+    en: ['Separate and wash the romaine leaves.', 'Shred the cooked chicken and mix it with chopped tomato and the measured oil.', 'Divide the filling between the leaves and serve them as tacos.'],
+  },
 }
 
 type Props = {
-  searchParams: Promise<{ profile?: string | string[]; meal?: string | string[] }>
+  searchParams: Promise<{ profile?: string | string[]; meal?: string | string[]; exclusions?: string | string[] }>
 }
 
 export default async function DemoBuddyPage({ searchParams }: Props) {
   if (await getRole() !== 'admin') redirect('/my-aqslim')
   const params = await searchParams
-  const { data, plan } = buildSyntheticDemoContext(firstProfileParam(params.profile))
+  const { data, plan: basePlan } = buildSyntheticDemoContext(firstProfileParam(params.profile))
 
   const requestedMeal = firstProfileParam(params.meal)
   if (requestedMeal) {
+    const showExclusionTest = basePlan.profile.mealSlots.includes('first_meal')
+    const applyExclusions = showExclusionTest && firstProfileParam(params.exclusions) === 'egg-dairy-fish'
+    const plan = showExclusionTest ? buildGuidedPlan({
+      profile: {
+        ...basePlan.profile,
+        excludedFoods: applyExclusions
+          ? [...new Set([...basePlan.profile.excludedFoods, 'egg', 'dairy', 'fish'])]
+          : basePlan.profile.excludedFoods,
+      },
+      recipes: [...JING_RECIPE_VARIANTS, ...JING_FIRST_MEAL_PREVIEW_RECIPES],
+      components: JING_COMPLETION_COMPONENTS,
+    }) : basePlan
     const hour = Number(new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/Los_Angeles',
       hour: 'numeric',
@@ -67,16 +89,27 @@ export default async function DemoBuddyPage({ searchParams }: Props) {
       : { first_meal: 'First meal', lunch: 'Lunch', dinner: 'Dinner' }
     const path = demoProfilePath('/my-aqslim/demo/buddy', true, plan.profile.id)
     const options = group?.options ?? []
+    const exclusionsQuery = applyExclusions ? '&exclusions=egg-dairy-fish' : ''
 
     return (
       <main>
         <p>{es ? 'Vista previa · perfil ficticio' : 'Preview · fictional profile'}</p>
         <h1>{group ? labels[group.slot] : (es ? 'Ideas para comer' : 'Meal ideas')}</h1>
+        {showExclusionTest && (
+          <p>
+            {applyExclusions && (es ? 'Sin huevo, lácteos ni pescado. ' : 'Egg, dairy, and fish excluded. ')}
+            <Link href={`${path}&meal=${group?.slot ?? 'first_meal'}${applyExclusions ? '' : '&exclusions=egg-dairy-fish'}`}>
+              {applyExclusions
+                ? (es ? 'Volver a las restricciones del perfil' : 'Return to profile exclusions')
+                : (es ? 'Probar sin huevo, lácteos ni pescado' : 'Test without egg, dairy, or fish')}
+            </Link>
+          </p>
+        )}
         <nav aria-label={es ? 'Tipo de comida' : 'Meal type'}>
           <ul>
             {plan.groups.map(item => (
               <li key={item.slot}>
-                <Link aria-current={item === group ? 'page' : undefined} href={`${path}&meal=${item.slot}`}>
+                <Link aria-current={item === group ? 'page' : undefined} href={`${path}&meal=${item.slot}${exclusionsQuery}`}>
                   {labels[item.slot]}
                 </Link>
               </li>
@@ -109,5 +142,5 @@ export default async function DemoBuddyPage({ searchParams }: Props) {
     )
   }
 
-  return <BuddyView data={data} demo demoProfileId={plan.profile.id} />
+  return <BuddyView data={data} demo demoProfileId={basePlan.profile.id} />
 }
