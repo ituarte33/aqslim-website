@@ -111,7 +111,7 @@ export default async function DemoBuddyPage({ searchParams }: Props) {
               <li key={item.slot}>
                 <a aria-current={item === group ? 'page' : undefined} href={`${path}&meal=${item.slot}${exclusionsQuery}`}>
                   {labels[item.slot]}
-                </Link>
+                </a>
               </li>
             ))}
           </ul>
