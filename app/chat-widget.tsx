@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChatMessage } from './chat-message'
 import { PilotFeedback } from './pilot-feedback'
 
@@ -74,6 +74,23 @@ function detectState(text: string): BuddyState {
 }
 
 export function ChatWidget() {
+  const pathname = usePathname()
+  if (pathname === '/my-aqslim/demo/buddy') {
+    return (
+      <Suspense fallback={null}>
+        <DemoBuddyChatWidget />
+      </Suspense>
+    )
+  }
+  return <ChatWidgetContent />
+}
+
+function DemoBuddyChatWidget() {
+  const searchParams = useSearchParams()
+  return searchParams.get('meal') ? null : <ChatWidgetContent />
+}
+
+function ChatWidgetContent() {
   const pathname                  = usePathname()
   const router                    = useRouter()
   const inPatientPortal           = pathname.startsWith('/my-aqslim')
