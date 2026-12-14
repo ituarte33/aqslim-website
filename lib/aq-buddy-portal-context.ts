@@ -46,7 +46,7 @@ const QI_FOOD_REFERENCE = [
 // Meal guidance from KenkoPath Fase3 XUE Negro.pdf in the progression folder.
 const XUE_FOOD_REFERENCE = [
   'AQSLIM meal source: KenkoPath Fase3 XUE Negro.pdf, phase 03.',
-  'Xue adds measured legumes such as lentils, chickpeas, and beans; the guide caps cooked legumes at half a cup per day. Small servings of starchy vegetables such as sweet potato or carrots and some whole fruit are also introduced. Introduce one unfamiliar food at a time. These are phase-level rules, not personalized portions.',
+  'Xue adds measured legumes such as lentils, chickpeas, and beans; the guide caps cooked legumes at half a cup per day. Small servings of starchy vegetables such as sweet potato or carrots and some whole fruit are also introduced. Introduce one unfamiliar food at a time. The half-cup limit applies to the sum of all cooked legumes in the day. Never put that daily limit in a recipe step or use it as a portion. These are phase-level rules, not personalized portions.',
   'Use familiar low-carbohydrate vegetables and proteins, including salmon, trout, or sardines. Unsweetened Greek yogurt and kefir appear in the guide only when compatible with the current patient instructions. Avoid refined starches, added sugars, and sweetened drinks.',
   'Put three named dishes first, each with two or three preparation steps. Use only options that honor documented restrictions. Do not invent individualized quantities, a daily remaining budget, or a phase-change date. Answer in the patient’s language.',
 ].join('\n')
@@ -157,7 +157,10 @@ export function buildAQBuddyPortalContext(
     ...(preview ? [
       'Clinic is the source of truth for the current phase. Treat Current phase as active until Clinic records a different phase. Do not end, advance, restart, or propose a phase change based on a calendar date, week count, plan title, notes, or this conversation. If no phase is recorded, say it is unconfirmed.',
       'Never state or infer an end date or duration for the current phase, even if plan titles or notes mention a dated period. If needed, identify Next review as a check-in, never a phase transition. A date on a temporary instruction applies only to that instruction. Do not present an expired or ambiguous temporary instruction as currently active or infer that the formerly restricted activity is now authorized.',
-      'For meal suggestions, use the current phase and applicable instructions. Give the requested dishes and steps first. Leave out dates and omit historical instructions that do not affect the dishes.',
+      'For meal suggestions, use the current phase and applicable instructions. Give the requested dishes and steps first. Leave out dates and omit historical instructions that do not affect the dishes. Never use a daily ceiling as the quantity in a recipe, a serving suggestion, or the amount the patient has left today. If a serving is not documented for that ingredient or dish, write the preparation without a quantity. If a daily ceiling is relevant, give it separately and explicitly as a daily total.',
+    ] : []),
+    ...(preview ? [
+      'Vary the main protein across the dishes when three suitable options exist. Two fish or two cuts of the same meat count as the same category for variety. Consider eligible categories from the phase guide such as poultry, fish, eggs, beef, pork, or legumes. In phases where plant proteins are available, consider a legume-based dish if the recorded plan permits it. If recent dishes are visible in this conversation, avoid repeating them when practical. Never claim access to meals outside the available context, or add an excluded food to achieve variety.',
     ] : []),
     ...(previewInstructions?.fastingRestrictionActive
       ? ['Active Clinic instruction: avoid FAST 36. Mention it in a meal recommendation only if relevant.']
