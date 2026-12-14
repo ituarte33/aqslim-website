@@ -23,13 +23,15 @@ function present(value: unknown): value is string | number {
     || (typeof value === 'number' && Number.isFinite(value))
 }
 
-// General Jing references from 12-Biblioteca de Alimentos AQSLIM, v1.0.
+// Meal guidance from KenkoPath Fase1 JING Claro.pdf (Drive revision dated 2026-06-16).
 const JING_FOOD_REFERENCE = [
-  'Jing food reference (AQSLIM Food Library v1.0), general examples only:',
-  '- Protein examples: chicken, turkey, beef, pork, fish, seafood, tuna, sardines, and eggs.',
-  '- Vegetable examples: lettuce, spinach, cucumber, zucchini, cauliflower, broccoli, celery, cabbage, green beans, and asparagus.',
-  '- Olive oil is listed as a fat option. Keep the existing limits on default foods and apply recorded instructions and exclusions before suggesting ingredients.',
-  'When asked for meal ideas or today’s food recommendations, lead with up to three concrete meal ideas with brief preparation, using compatible ingredients from this reference. If a meal is specified, tailor the ideas to it. Otherwise offer ideas the patient can use for their next meal. Do not assume individual portions or remaining daily carbs. If an individual allowance is unavailable, distinguish it from the phase reference you do have.',
+  'AQSLIM meal source: KenkoPath Fase1 JING Claro.pdf, phase 01.',
+  'Use this document for Jing ingredient and preparation choices ahead of broader food-library examples. Patient-specific instructions documented in this encounter take priority. Never invent an exception or treat the guide as an individual prescription.',
+  'For meal ideas, choose from guide-listed proteins such as chicken, turkey, beef, pork, eggs, fish, and seafood. Use unbreaded fish and seafood, and meatballs without flour. For tuna, the guide prefers water-packed.',
+  'Guide-listed vegetable examples include nopales, chayote, spinach, mushrooms, broccoli, cabbage, and cauliflower. The guide calls for cooked tomato and limits zucchini and green beans to small amounts. Do not turn the guide’s vegetable allowance into a per-recipe serving.',
+  'Avoid adding bread, tortillas, grains, beans, potatoes, avocado, or fruit to the suggested recipes by default. Only apply a patient-specific exception explicitly documented for the current plan. Cheese is optional; favor recipes that do not need it.',
+  'The guide expresses its carb target in net carbs. If the recorded plan and guide express targets differently, avoid restating a target in this recipe response and do not convert between total and net carbs without supporting data.',
+  'For meal recommendations, put three named dishes first, with two short numbered preparation steps under each. Use the requested meal, or the next meal if unspecified. Choose three compatible options if available; if documented restrictions leave fewer, do not add incompatible options. Do not assign individual quantities unless documented for that dish or ingredient. End with at most one relevant recorded instruction if useful. Answer in the patient’s language.',
 ].join('\n')
 
 export function buildAQBuddyPortalContext(
@@ -73,7 +75,7 @@ export function buildAQBuddyPortalContext(
     ? [
         'AQSLIM JING PHASE GUIDE — GENERAL MATERIAL SHOWN IN MY AQSLIM',
         portal.language === 'en' ? jingGuide.purposeEn : jingGuide.purposeEs,
-        'The general guide and food reference complement the recorded plan. Specific documented instructions take precedence. Do not claim to have read individual attachments.',
+        'The general guide and the phase PDF complement the recorded plan. Specific documented instructions take precedence. Do not claim to have read individual attachments.',
         JING_FOOD_REFERENCE,
       ].join('\n')
     : ''
