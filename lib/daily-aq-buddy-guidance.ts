@@ -70,7 +70,7 @@ export function buildDailyAQBuddyGuidance({ phase, weekInPhase, planName }: Dail
       ],
       note: 'Si tienes una indicación especial registrada, esa tiene prioridad. No cambies de fase por tu cuenta.',
       buddyPrompt: phase === 'Jing' || phase === 'Qi' || phase === 'Xue' || phase === 'Yang Sheng'
-        ? `Dame tres platos concretos para mi próxima comida. Empieza por los platos y da dos o tres pasos numerados de preparación para cada uno. Usa mi plan registrado y la referencia ${phase} de AQSLIM. Incluye porciones solo cuando estén documentadas. Si hay una indicación indispensable, ponla al final.`
+        ? `Dame tres platos concretos para mi próxima comida. Empieza por los platos y da dos o tres pasos numerados de preparación para cada uno. Si mi plan lo permite, elige tres categorías distintas de proteína principal. Por ejemplo, dos pescados cuentan como una sola categoría. Usa mi plan registrado y la referencia ${phase} de AQSLIM. Incluye porciones solo cuando estén documentadas para ese plato o ingrediente. Menciona los límites diarios aparte, cuando sean pertinentes. Si hay una indicación indispensable, ponla al final.`
         : `Estoy en ${phaseEs}. Dame mis recomendaciones AQSLIM para hoy usando las reglas autorizadas de mi fase. ¿Qué debo priorizar y qué debo evitar? No uses una lista keto genérica.`,
     },
     en: {
@@ -82,7 +82,7 @@ export function buildDailyAQBuddyGuidance({ phase, weekInPhase, planName }: Dail
       ],
       note: 'If you have a recorded special instruction, it takes priority. Do not change phases on your own.',
       buddyPrompt: phase === 'Jing' || phase === 'Qi' || phase === 'Xue' || phase === 'Yang Sheng'
-        ? `Give me three specific dishes for my next meal. Start with the dishes and give two or three numbered preparation steps for each. Use my recorded plan and the AQSLIM ${phase} reference. Include portions only where documented. Put any essential instruction at the end.`
+        ? `Give me three specific dishes for my next meal. Start with the dishes and give two or three numbered preparation steps for each. If my plan allows it, choose three different main-protein categories. Two kinds of fish count as one category. Use my recorded plan and the AQSLIM ${phase} reference. Include portions only when documented for that dish or ingredient. Give any relevant daily limits separately. Put any essential instruction at the end.`
         : `I am in ${phaseEn}. Give me today's AQSLIM recommendations using the authorized rules for my phase. What should I prioritize and avoid? Do not use a generic keto list.`,
     },
   }
