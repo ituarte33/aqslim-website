@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { AuthorizationError, requireCapability } from '@/lib/auth'
 import { getFast36SessionsByPatient, getMealLogForUser, getMealLogsBetween } from '@/lib/airtable'
+import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { getPatientPortalData } from '@/lib/patient-portal'
 import { buildAQBuddyPortalContext } from '@/lib/aq-buddy-portal-context'
 import { buildFast36BuddyContext, normalizeFast36Status, type Fast36Session } from '@/lib/fast36-policy'
@@ -241,13 +242,13 @@ export async function POST(req: Request) {
     context?: unknown
     syntheticProfile?: unknown
   } = await req.json()
-  const useSyntheticQi = syntheticProfile === 'SYN-QI-BUDDY'
-  if (useSyntheticQi && (process.env.VERCEL_ENV !== 'preview' || actor.role !== 'admin')) {
+  const buddyProfile = getBuddyDemoProfile(syntheticProfile)
+  if (buddyProfile && (process.env.VERCEL_ENV !== 'preview' || actor.role !== 'admin')) {
     return Response.json({ error: 'Unauthorized' }, { status: 403 })
   }
   const [verifiedContext, portal] = await Promise.all([
-    useSyntheticQi ? Promise.resolve(null) : resolveVerifiedContext(context, actor.clerkUserId),
-    useSyntheticQi ? Promise.resolve(null) : getPatientPortalData().catch(() => null),
+    buddyProfile ? Promise.resolve(null) : resolveVerifiedContext(context, actor.clerkUserId),
+    buddyProfile ? Promise.resolve(null) : getPatientPortalData().catch(() => null),
   ])
   const fastingRecords = portal
     ? await getFast36SessionsByPatient(portal.clienteId).catch(() => [])
@@ -267,12 +268,7 @@ export async function POST(req: Request) {
     }]
   })
   const fastingContext = buildFast36BuddyContext(fastingSessions)
-  const portalContext = buildAQBuddyPortalContext(useSyntheticQi ? {
-    language: 'es',
-    phase: 'Qi',
-    weekInPhase: 1,
-    specialInstructions: 'No incluir nueces ni semillas.',
-  } : portal)
+  const portalContext = buildAQBuddyPortalContext(buddyProfile ?? portal)
   const latestUserText = messageText(
     [...messages].reverse().find((message) => message.role === 'user')
   )

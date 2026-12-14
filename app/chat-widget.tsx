@@ -2,6 +2,7 @@
 
 import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { ChatMessage } from './chat-message'
 import { PilotFeedback } from './pilot-feedback'
 
@@ -87,9 +88,10 @@ export function ChatWidget() {
 
 function DemoBuddyChatWidget() {
   const searchParams = useSearchParams()
-  const qiTest = searchParams.get('profile') === 'SYN-QI-BUDDY'
-  if (searchParams.get('meal') || (qiTest && !searchParams.get('prompt'))) return null
-  return <ChatWidgetContent syntheticProfile={qiTest ? 'SYN-QI-BUDDY' : undefined} />
+  const profileId = searchParams.get('profile')
+  const buddyProfile = getBuddyDemoProfile(profileId)
+  if (searchParams.get('meal') || (buddyProfile && !searchParams.get('prompt'))) return null
+  return <ChatWidgetContent syntheticProfile={buddyProfile ? profileId ?? undefined : undefined} />
 }
 
 function ChatWidgetContent({ syntheticProfile }: { syntheticProfile?: string } = {}) {

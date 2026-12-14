@@ -5,7 +5,7 @@ import { JING_COMPLETION_COMPONENTS, JING_FIRST_MEAL_PREVIEW_RECIPES, JING_RECIP
 import type { MealSlot } from '@/lib/nutrition/types'
 import { redirect } from 'next/navigation'
 import { getRole } from '@/lib/auth'
-import { demoProfilePath, firstProfileParam } from '@/lib/demo-profile-route'
+import { demoProfilePath, firstProfileParam, getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { buildSyntheticDemoContext } from '@/lib/patient-portal-demo'
 import { BuddyView } from '../../buddy/buddy-view'
 
@@ -59,14 +59,16 @@ type Props = {
 export default async function DemoBuddyPage({ searchParams }: Props) {
   if (await getRole() !== 'admin') redirect('/my-aqslim')
   const params = await searchParams
-  if (firstProfileParam(params.profile) === 'SYN-QI-BUDDY') {
+  const profileId = firstProfileParam(params.profile)
+  const buddyProfile = getBuddyDemoProfile(profileId)
+  if (buddyProfile && profileId) {
     if (process.env.VERCEL_ENV !== 'preview') redirect('/my-aqslim/demo')
-    const guidance = buildDailyAQBuddyGuidance({ phase: 'Qi', weekInPhase: 1, planName: 'Qi' }).es
-    const prompt = new URLSearchParams({ profile: 'SYN-QI-BUDDY', prompt: guidance.buddyPrompt })
+    const guidance = buildDailyAQBuddyGuidance({ phase: buddyProfile.phase, weekInPhase: buddyProfile.weekInPhase, planName: buddyProfile.phase }).es
+    const prompt = new URLSearchParams({ profile: profileId, prompt: guidance.buddyPrompt })
     return (
       <main>
-        <h1>Perfil ficticio de Qi</h1>
-        <p>{guidance.phaseLabel} · Sin nueces ni semillas</p>
+        <h1>Perfil ficticio de {buddyProfile.phase}</h1>
+        <p>{guidance.phaseLabel} · {buddyProfile.specialInstructions}</p>
         <a href={`/my-aqslim/demo/buddy?${prompt}`}>¿Qué me recomiendas comer?</a>
       </main>
     )

@@ -43,6 +43,14 @@ const QI_FOOD_REFERENCE = [
   'For meal recommendations, put three named dishes first, with two or three distinct preparation steps each. Choose only compatible dishes, and offer fewer if documented exclusions leave fewer options. Do not invent personalized quantities. Answer in the patient’s language.',
 ].join('\n')
 
+// Meal guidance from KenkoPath Fase3 XUE Negro.pdf in the progression folder.
+const XUE_FOOD_REFERENCE = [
+  'AQSLIM meal source: KenkoPath Fase3 XUE Negro.pdf, phase 03.',
+  'Xue adds measured legumes such as lentils, chickpeas, and beans; the guide caps cooked legumes at half a cup per day. Small servings of starchy vegetables such as sweet potato or carrots and some whole fruit are also introduced. Introduce one unfamiliar food at a time. These are phase-level rules, not personalized portions.',
+  'Use familiar low-carbohydrate vegetables and proteins, including salmon, trout, or sardines. Unsweetened Greek yogurt and kefir appear in the guide only when compatible with the current patient instructions. Avoid refined starches, added sugars, and sweetened drinks.',
+  'Put three named dishes first, each with two or three preparation steps. Use only options that honor documented restrictions. Do not invent individualized quantities, a daily remaining budget, or a phase-change date. Answer in the patient’s language.',
+].join('\n')
+
 const FAST36_MENTION = /\bfast[\s-]*36\b/i
 const SPANISH_MONTHS = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
@@ -122,7 +130,8 @@ export function buildAQBuddyPortalContext(
   })
 
   const foodReference = preview && portal.phase === 'Jing' ? JING_FOOD_REFERENCE
-    : preview && portal.phase === 'Qi' ? QI_FOOD_REFERENCE : null
+    : preview && portal.phase === 'Qi' ? QI_FOOD_REFERENCE
+    : preview && portal.phase === 'Xue' ? XUE_FOOD_REFERENCE : null
   const phaseGuide = foodReference ? getPhaseGuide(portal.phase) : null
   const phaseReference = phaseGuide
     ? [
