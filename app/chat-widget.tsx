@@ -87,10 +87,12 @@ export function ChatWidget() {
 
 function DemoBuddyChatWidget() {
   const searchParams = useSearchParams()
-  return searchParams.get('meal') ? null : <ChatWidgetContent />
+  const qiTest = searchParams.get('profile') === 'SYN-QI-BUDDY'
+  if (searchParams.get('meal') || (qiTest && !searchParams.get('prompt'))) return null
+  return <ChatWidgetContent syntheticProfile={qiTest ? 'SYN-QI-BUDDY' : undefined} />
 }
 
-function ChatWidgetContent() {
+function ChatWidgetContent({ syntheticProfile }: { syntheticProfile?: string } = {}) {
   const pathname                  = usePathname()
   const router                    = useRouter()
   const inPatientPortal           = pathname.startsWith('/my-aqslim')
@@ -283,6 +285,7 @@ function ChatWidgetContent() {
         body: JSON.stringify({
           messages: history.map(m => ({ role: m.role, content: m.content })),
           context: foodScannerContext,
+          syntheticProfile,
         }),
       })
 
