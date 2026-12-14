@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { useUser } from '@clerk/nextjs'
 import { ChatMessage } from './chat-message'
 import { PilotFeedback } from './pilot-feedback'
@@ -75,6 +76,26 @@ function detectState(text: string): BuddyState {
 }
 
 export function ChatWidget() {
+  const pathname = usePathname()
+  if (pathname === '/my-aqslim/demo/buddy') {
+    return (
+      <Suspense fallback={null}>
+        <DemoBuddyChatWidget />
+      </Suspense>
+    )
+  }
+  return <ChatWidgetContent />
+}
+
+function DemoBuddyChatWidget() {
+  const searchParams = useSearchParams()
+  const profileId = searchParams.get('profile')
+  const buddyProfile = getBuddyDemoProfile(profileId)
+  if (searchParams.get('meal') || (buddyProfile && !searchParams.get('prompt'))) return null
+  return <ChatWidgetContent syntheticProfile={buddyProfile ? profileId ?? undefined : undefined} />
+}
+
+function ChatWidgetContent({ syntheticProfile }: { syntheticProfile?: string } = {}) {
   const { user } = useUser()
   const pathname                  = usePathname()
   const router                    = useRouter()
@@ -268,6 +289,7 @@ export function ChatWidget() {
         body: JSON.stringify({
           messages: history.map(m => ({ role: m.role, content: m.content })),
           context: foodScannerContext,
+          syntheticProfile,
         }),
       })
 
@@ -494,3 +516,4 @@ export function ChatWidget() {
     </div>
   )
 }
+

@@ -14,7 +14,7 @@ import {
   getPlanById,
   updatePlan,
 } from '@/lib/airtable'
-import { isClinicRuntimeOperatorIdentity, isClinicRuntimeEnvironment } from '@/lib/clinic-runtime-policy'
+import { isClinicRuntimeOperatorIdentity, isClinicRuntimeEnvironment, clinicRuntimeMode, clinicWritesPaused } from '@/lib/clinic-runtime-policy'
 import { getClinicPlanReadiness } from '@/lib/clinic-plan-readiness'
 import { normalizeClinicIsoDate } from '@/lib/clinic-date'
 import { clinicWeightInKg, type ClinicWeightUnit } from '@/lib/clinic-weight-entry'
@@ -253,6 +253,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      readOnly: clinicRuntimeMode() === 'candidate' || clinicWritesPaused() || patientIsUnavailable(patient),
       patient: { id: patient.id, name: patient.fields['Nombre Completo'] ?? 'Paciente' },
       draft: draftRecord && draftInScope(draftRecord, patient.id) ? mapDraft(draftRecord) : null,
       livePlan,
@@ -536,3 +537,4 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ ok: false, error: status === 500 ? 'publication_failed' : undefined }, { status })
   }
 }
+

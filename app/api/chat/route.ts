@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { AuthorizationError, requireCapability } from '@/lib/auth'
 import { getFast36SessionsByPatient, getMealLogForUser, getMealLogsBetween } from '@/lib/airtable'
+import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { getPatientPortalData } from '@/lib/patient-portal'
 import { buildAQBuddyPortalContext } from '@/lib/aq-buddy-portal-context'
 import { buildFast36BuddyContext, normalizeFast36Status, type Fast36Session } from '@/lib/fast36-policy'
@@ -236,10 +237,19 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Unauthorized' }, { status })
   }
 
-  const { messages, context }: { messages: ChatMessage[]; context?: unknown } = await req.json()
+  const { messages, context, syntheticProfile }: {
+    messages: ChatMessage[]
+    context?: unknown
+    syntheticProfile?: unknown
+  } = await req.json()
+  const buddyProfile = getBuddyDemoProfile(syntheticProfile)
+  if (syntheticProfile !== undefined && (process.env.VERCEL_ENV !== 'preview' || actor.role !== 'admin')) {
+    return Response.json({ error: 'Unauthorized' }, { status: 403 })
+  }
+  if (syntheticProfile !== undefined && !buddyProfile) return Response.json({ error: 'Unknown synthetic profile' }, { status: 400 })
   const [verifiedContext, portal] = await Promise.all([
-    resolveVerifiedContext(context, actor.clerkUserId),
-    getPatientPortalData().catch(() => null),
+    buddyProfile ? Promise.resolve(null) : resolveVerifiedContext(context, actor.clerkUserId),
+    buddyProfile ? Promise.resolve(null) : getPatientPortalData().catch(() => null),
   ])
   const fastingRecords = portal
     ? await getFast36SessionsByPatient(portal.clienteId).catch(() => [])
@@ -259,7 +269,7 @@ export async function POST(req: Request) {
     }]
   })
   const fastingContext = buildFast36BuddyContext(fastingSessions)
-  const portalContext = buildAQBuddyPortalContext(portal)
+  const portalContext = buildAQBuddyPortalContext(buddyProfile ?? portal, process.env.VERCEL_ENV, new Date(), Boolean(buddyProfile))
   const latestUserText = messageText(
     [...messages].reverse().find((message) => message.role === 'user')
   )
@@ -357,3 +367,4 @@ export async function POST(req: Request) {
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
   })
 }
+

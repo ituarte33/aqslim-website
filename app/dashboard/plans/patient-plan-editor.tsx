@@ -9,7 +9,9 @@ type Plan = ClinicPlanReadinessData & { id?: string; updatedAt?: string; status?
 const empty: Plan = { planLabel: '', dietName: '', phase: 'Sin fase', phaseWeek: 1, treatmentStart: '', phaseStart: '', specialInstructions: '', kenkhoTier: 'Clinic', visitCadenceDays: 7, calorieTarget: null, startingWeightKg: null, currentWeightKg: null, goalWeightKg: null }
 const phases = ['Jing', 'Qi', 'Xue', 'Yang Sheng']
 
-export function PatientPlanEditor({ patientId, readOnly = false }: { patientId: string; readOnly?: boolean }) {
+export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = false }: { patientId: string; readOnly?: boolean }) {
+  const [serverReadOnly, setServerReadOnly] = useState(true)
+  const readOnly = archivedReadOnly || serverReadOnly
   const [draft, setDraft] = useState<Plan>(empty)
   const [live, setLive] = useState<Plan | null>(null)
   const [loading, setLoading] = useState(true)
@@ -24,12 +26,13 @@ export function PatientPlanEditor({ patientId, readOnly = false }: { patientId: 
   currentPatient.current = patientId
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true); setMessage(''); setReview(null); setConfirmed(false); setLive(null); setDraft(empty)
+    setServerReadOnly(true); setLoading(true); setMessage(''); setReview(null); setConfirmed(false); setLive(null); setDraft(empty)
     fetch(`/api/preview/clinic-plans?patientId=${encodeURIComponent(patientId)}`, { cache: 'no-store', signal: controller.signal })
       .then(async response => { if (!response.ok) throw new Error(); return response.json() })
       .then(data => {
         if (controller.signal.aborted) return
         if (!data.ok || data.patient?.id !== patientId) throw new Error()
+        setServerReadOnly(data.readOnly !== false)
         setLive(data.livePlan)
         setDraft({ ...empty, ...(data.draft?.status !== 'Published' ? data.livePlan : {}), ...(data.draft ?? data.livePlan ?? {}) })
         setLoading(false)
@@ -84,7 +87,7 @@ export function PatientPlanEditor({ patientId, readOnly = false }: { patientId: 
     {live && <p className={styles.current}>Plan vigente: <strong>{live.planLabel || live.dietName}</strong> · {live.phase || 'Sin fase'} · semana {live.phaseWeek ?? '—'}</p>}
     <p>Selecciona la fase y revisa las indicaciones. Guardar un borrador no cambia lo que ve el cliente; publicar sí.</p>
     {loading && !message && <p role="status">Cargando el plan del paciente…</p>}
-    {readOnly && <p role="status">Expediente de sólo lectura. Reactívalo antes de cambiar su plan.</p>}
+    {!loading && readOnly && <p role="status">{archivedReadOnly ? 'Expediente de sólo lectura. Reactívalo antes de cambiar su plan.' : 'Vista de sólo lectura. No se guardarán ni publicarán cambios desde este entorno.'}</p>}
     <fieldset disabled={loading || busy || readOnly}>
       <div className={styles.grid}>
         <label>Guía de alimentación<select value={draft.phase ?? 'Sin fase'} onChange={event => { const phase = event.target.value; setDraft(previous => ({ ...previous, phase, planLabel: phase === 'Sin fase' ? '' : `Kenkho Path — ${phase}`, dietName: phase === 'Sin fase' ? '' : phase })); setReview(null); setConfirmed(false) }}><option value="Sin fase">Selecciona una fase…</option>{phases.map(phase => <option key={phase}>{phase}</option>)}</select></label>
@@ -112,3 +115,4 @@ export function PatientPlanEditor({ patientId, readOnly = false }: { patientId: 
     {live?.id && <details><summary>Archivos e historial del plan</summary><ClinicPlanMaterialsPanel key={`${patientId}-${materialsVersion}`} patientId={patientId} readOnly={readOnly} /></details>}
   </section>
 }
+
