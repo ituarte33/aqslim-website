@@ -236,10 +236,18 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Unauthorized' }, { status })
   }
 
-  const { messages, context }: { messages: ChatMessage[]; context?: unknown } = await req.json()
+  const { messages, context, syntheticProfile }: {
+    messages: ChatMessage[]
+    context?: unknown
+    syntheticProfile?: unknown
+  } = await req.json()
+  const useSyntheticQi = syntheticProfile === 'SYN-QI-BUDDY'
+  if (useSyntheticQi && (process.env.VERCEL_ENV !== 'preview' || actor.role !== 'admin')) {
+    return Response.json({ error: 'Unauthorized' }, { status: 403 })
+  }
   const [verifiedContext, portal] = await Promise.all([
-    resolveVerifiedContext(context, actor.clerkUserId),
-    getPatientPortalData().catch(() => null),
+    useSyntheticQi ? Promise.resolve(null) : resolveVerifiedContext(context, actor.clerkUserId),
+    useSyntheticQi ? Promise.resolve(null) : getPatientPortalData().catch(() => null),
   ])
   const fastingRecords = portal
     ? await getFast36SessionsByPatient(portal.clienteId).catch(() => [])
@@ -259,7 +267,12 @@ export async function POST(req: Request) {
     }]
   })
   const fastingContext = buildFast36BuddyContext(fastingSessions)
-  const portalContext = buildAQBuddyPortalContext(portal)
+  const portalContext = buildAQBuddyPortalContext(useSyntheticQi ? {
+    language: 'es',
+    phase: 'Qi',
+    weekInPhase: 1,
+    specialInstructions: 'No incluir nueces ni semillas.',
+  } : portal)
   const latestUserText = messageText(
     [...messages].reverse().find((message) => message.role === 'user')
   )
