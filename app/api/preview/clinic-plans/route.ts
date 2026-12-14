@@ -1,3 +1,4 @@
+import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 import { revalidatePath } from 'next/cache'
 import { clinicPlanDraftKey, clinicUsesPreviewRecords, clinicRecordFilter } from '@/lib/clinic-runtime-policy'
@@ -244,7 +245,7 @@ export async function GET(request: NextRequest) {
     const livePlanId = Array.isArray(livePlanIds) && livePlanIds[0] ? String(livePlanIds[0]) : null
     const [response, livePlan, latestWeight] = await Promise.all([
       fetch(`${baseUrl()}?${params}`, { headers: headers(), cache: 'no-store' }),
-      livePlanId ? getPlanById(livePlanId).then(mapLivePlan).catch(() => null) : Promise.resolve(null),
+      livePlanId ? getPlanById(livePlanId).then(plan => planBelongsToPatient(plan, patient.id, livePlanId) ? mapLivePlan(plan) : null).catch(() => null) : Promise.resolve(null),
       getLatestWeightSuggestion(patient.id),
     ])
     if (!response.ok) return NextResponse.json({ ok: false, error: 'draft_load_failed' }, { status: 500 })
@@ -452,6 +453,7 @@ export async function PUT(request: NextRequest) {
     const fields = livePlanFields(draft, patientName)
     if (linkedPlanId) {
       const previous = await getPlanById(linkedPlanId)
+      if (!planBelongsToPatient(previous, patient.id, linkedPlanId)) return NextResponse.json({ ok: false, error: 'plan_scope_mismatch' }, { status: 409 })
       const nextRevision = materialPlanRevision({ id: previous.id, fields: {
         'Notas del Plan': draft.planLabel, 'Dieta en Nutrimind': draft.dietName,
         'Fase Actual': draft.phase, 'Fecha Inicio Tratamiento': draft.treatmentStart,
@@ -472,7 +474,7 @@ export async function PUT(request: NextRequest) {
 
     const verifiedPlanRecord = await getPlanById(published.id)
     const verifiedLivePlan = mapLivePlan(verifiedPlanRecord)
-    if (!publishedPlanMatches(draft, verifiedLivePlan)) {
+    if (!planBelongsToPatient(verifiedPlanRecord, patient.id, published.id) || !publishedPlanMatches(draft, verifiedLivePlan)) {
       console.error('clinic_plan_publication_verify_failed', { reason: 'field_mismatch', updating: Boolean(linkedPlanId) })
       return NextResponse.json({ ok: false, error: 'publication_verify_failed' }, { status: 500 })
     }

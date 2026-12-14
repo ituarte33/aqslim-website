@@ -1,3 +1,4 @@
+import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 import { auth } from '@clerk/nextjs/server'
 import { redirect, notFound } from 'next/navigation'
@@ -18,5 +19,7 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
   const planId = patient.fields['Plan AQSLIM']?.[0]
   const plan = planId ? await getPlanById(planId).catch(() => null) : null
 
+  if (planId && (!plan || !planBelongsToPatient(plan, patient.id, planId))) notFound()
   return <EditPatientClient patient={patient} plan={plan} />
 }
+

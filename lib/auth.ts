@@ -39,10 +39,11 @@ export type AuthenticatedActor = {
 }
 
 function primaryEmail(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>): string | null {
-  const selected = user.primaryEmailAddressId
-    ? user.emailAddresses.find(address => address.id === user.primaryEmailAddressId)
-    : user.emailAddresses[0]
-  return selected?.emailAddress?.trim().toLowerCase() || null
+  // Neither email-based record matching nor permission elevation may rely on
+  // an unverified or non-primary address, even if Clerk has a session.
+  const selected = user.emailAddresses.find(address => address.id === user.primaryEmailAddressId)
+  if (selected?.verification?.status !== 'verified') return null
+  return selected.emailAddress?.trim().toLowerCase() || null
 }
 
 function shadowPilotFeaturesFor(
@@ -154,7 +155,7 @@ export const getOwnPatient = cache(async (): Promise<Cliente> => {
   const patient = actor.boundPatientId
     ? await getClienteById(patientId)
     : matches[0]
-  if (!patient) throw new AuthorizationError('PATIENT_NOT_FOUND')
+  if (!patient || patient.id !== patientId) throw new AuthorizationError('PATIENT_NOT_FOUND')
   if (patientIsUnavailable(patient)) throw new AuthorizationError('FORBIDDEN')
   return patient
 })
@@ -182,3 +183,4 @@ export async function getUserEmail(): Promise<string | null> {
 }
 
 export { AuthorizationError }
+

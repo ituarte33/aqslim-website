@@ -10,6 +10,7 @@ import {
 } from '@/lib/airtable'
 import { AuthorizationError, getOwnPatient, requireCapability } from '@/lib/auth'
 import { getClinicPortalWeights } from '@/lib/clinic-portal-weight-store'
+import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { toCanonicalPhaseName } from '@/lib/phase-names'
 
 export type PortalMeasurement = {
@@ -128,13 +129,16 @@ export const getPatientPortalData = cache(async (): Promise<PatientPortalData | 
 
   const clienteName = cliente.fields['Nombre Completo']?.trim()
   const planId = cliente.fields['Plan AQSLIM']?.[0]
-  const [consultas, plan, fast36Measurements] = await Promise.all([
+  const [consultas, linkedPlan, fast36Measurements] = await Promise.all([
     clienteName
       ? getConsultasByPatientId(cliente.id, clienteName).catch(() => [] as Consulta[])
       : Promise.resolve([] as Consulta[]),
     planId ? getPlanById(planId).catch(() => null) : Promise.resolve(null),
     getFast36MeasurementsByPatient(cliente.id).catch(() => [] as Fast36MeasurementRecord[]),
   ])
+
+  // A plan link must be reciprocal; never display another patient's plan.
+  const plan = linkedPlan && planId && planBelongsToPatient(linkedPlan, cliente.id, planId) ? linkedPlan : null
 
   const unitField = String(cliente.fields['Unidad de Peso'] ?? '').toLowerCase()
   const unit: 'lb' | 'kg' = unitField.includes('kg') ? 'kg' : 'lb'
@@ -213,3 +217,4 @@ export const getPatientPortalData = cache(async (): Promise<PatientPortalData | 
     goalProgress,
   }
 })
+

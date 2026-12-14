@@ -19,3 +19,14 @@ export function filterConsultationsForPatient<T extends ConsultationWithPatientL
 ): T[] {
   return consultations.filter(consultation => consultationBelongsToPatient(consultation, patientId))
 }
+
+
+
+export function planBelongsToPatient(
+  plan: ConsultationWithPatientLink & { id: string },
+  patientId: string,
+  expectedPlanId: string,
+): boolean {
+  return Boolean(patientId && expectedPlanId && plan.id === expectedPlanId)
+    && consultationBelongsToPatient(plan, patientId)
+}

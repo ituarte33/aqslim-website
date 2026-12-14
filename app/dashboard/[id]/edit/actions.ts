@@ -1,5 +1,6 @@
 'use server'
 
+import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 
 import { clerkClient } from '@clerk/nextjs/server'
@@ -8,6 +9,7 @@ import { Resend } from 'resend'
 import {
   createPlanForPatient,
   getClienteById,
+  getPlanById,
   updateCliente,
   updatePlan,
   CLIENTES_FIELDS,
@@ -280,6 +282,9 @@ export async function updatePaciente(formData: FormData): Promise<void> {
   }
 
   const planId = existingPatient.fields['Plan AQSLIM']?.[0]
+  if (planId && planName && !planBelongsToPatient(await getPlanById(planId), clienteId, planId)) {
+    throw new Error('PLAN_SCOPE_MISMATCH')
+  }
   const planWrite = planName
     ? planId
       ? updatePlan(planId, planFields)
@@ -291,3 +296,4 @@ export async function updatePaciente(formData: FormData): Promise<void> {
     planWrite,
   ])
 }
+

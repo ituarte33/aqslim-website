@@ -4,6 +4,7 @@ import 'server-only'
 
 import { cache } from 'react'
 import { getPlanById, type AirtableAttachment } from '@/lib/airtable'
+import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { requireOwnPatient } from '@/lib/auth'
 import {
   normalizeKenkhoTier,
@@ -28,7 +29,7 @@ export const getPatientPortalMaterials = cache(async (
   if (!planId) return { kenkhoTier: null, materials: [] }
 
   const plan = await getPlanById(planId).catch(() => null)
-  if (!plan) return { kenkhoTier: null, materials: [] }
+  if (!plan || !planBelongsToPatient(plan, patient.id, planId)) return { kenkhoTier: null, materials: [] }
 
   const kenkhoTier = normalizeKenkhoTier(plan.fields['Nivel Kenkho Path'])
   const attachments = Array.isArray(plan.fields['Materiales asignados'])
@@ -52,3 +53,4 @@ export const getPatientPortalMaterials = cache(async (
     previewReview,
   }
 })
+

@@ -1,3 +1,4 @@
+import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 import { assertClinicSourceWriteAllowed } from '@/lib/clinic-runtime-policy'
 import { NextRequest, NextResponse } from 'next/server'
@@ -20,6 +21,7 @@ async function context(request: NextRequest, body?: Record<string, unknown>) {
   const id = patient.fields['Plan AQSLIM']?.[0]
   if (!id) throw new Error('NOT_FOUND')
   const [plan, events] = await Promise.all([getPlanById(id), getClinicMaterialEvents(patientId)])
+  if (patient.id !== patientId || !planBelongsToPatient(plan, patientId, id)) throw new Error('NOT_FOUND')
   return { actor, patientId, plan, events }
 }
 function failure(error: unknown) {
@@ -61,3 +63,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true })
   } catch (error) { return failure(error) }
 }
+
