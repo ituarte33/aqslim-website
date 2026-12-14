@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { buildDailyAQBuddyGuidance } from '@/lib/daily-aq-buddy-guidance'
 import { buildGuidedPlan } from '@/lib/nutrition/assembler'
 import { JING_COMPLETION_COMPONENTS, JING_FIRST_MEAL_PREVIEW_RECIPES, JING_RECIPE_VARIANTS } from '@/lib/nutrition/fixtures'
 import type { MealSlot } from '@/lib/nutrition/types'
@@ -52,12 +53,24 @@ const PREPARATION: Record<string, Record<'es' | 'en', readonly string[]>> = {
 }
 
 type Props = {
-  searchParams: Promise<{ profile?: string | string[]; meal?: string | string[]; exclusions?: string | string[] }>
+  searchParams: Promise<{ profile?: string | string[]; prompt?: string | string[]; meal?: string | string[]; exclusions?: string | string[] }>
 }
 
 export default async function DemoBuddyPage({ searchParams }: Props) {
   if (await getRole() !== 'admin') redirect('/my-aqslim')
   const params = await searchParams
+  if (firstProfileParam(params.profile) === 'SYN-QI-BUDDY') {
+    if (process.env.VERCEL_ENV !== 'preview') redirect('/my-aqslim/demo')
+    const guidance = buildDailyAQBuddyGuidance({ phase: 'Qi', weekInPhase: 1, planName: 'Qi' }).es
+    const prompt = new URLSearchParams({ profile: 'SYN-QI-BUDDY', prompt: guidance.buddyPrompt })
+    return (
+      <main>
+        <h1>Perfil ficticio de Qi</h1>
+        <p>{guidance.phaseLabel} · Sin nueces ni semillas</p>
+        <a href={`/my-aqslim/demo/buddy?${prompt}`}>¿Qué me recomiendas comer?</a>
+      </main>
+    )
+  }
   const { data, plan: basePlan } = buildSyntheticDemoContext(firstProfileParam(params.profile))
 
   const requestedMeal = firstProfileParam(params.meal)
