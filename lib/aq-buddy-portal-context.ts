@@ -34,6 +34,15 @@ const JING_FOOD_REFERENCE = [
   'For meal recommendations, put three named dishes first, with two short numbered preparation steps under each. Use the requested meal, or the next meal if unspecified. Choose three compatible options if available; if documented restrictions leave fewer, do not add incompatible options. Do not assign individual quantities unless documented for that dish or ingredient. End with at most one relevant recorded instruction if useful. Answer in the patient’s language.',
 ].join('\n')
 
+// Meal guidance from KenkoPath Fase2 QI Negro.pdf, the phase 02 guide in the progression folder.
+const QI_FOOD_REFERENCE = [
+  'AQSLIM meal source: KenkoPath Fase2 QI Negro.pdf, phase 02.',
+  'Use the Qi guide and the current patient instructions. Appropriate ingredients include unbreaded fish, water-packed tuna, poultry, eggs, and vegetables such as zucchini, chayote, green beans, mushrooms, spinach, nopales, and cucumber.',
+  'Qi introduces some berries and nuts or seeds. The guide caps these at half a cup of berries and 30 g of nuts or seeds per day, and lists a 60 g daily cap on the specified cheeses. These are phase-level ceilings, not servings for a dish or individualized targets. Omit excluded foods and never assume how much the patient has already eaten.',
+  'Do not add tortillas, bread, rice, beans, pasta, potatoes, sweet fruit, or sweetened dairy by default. Only follow a conflicting allowance if it is explicitly recorded for the current plan.',
+  'For meal recommendations, put three named dishes first, with two or three distinct preparation steps each. Choose only compatible dishes, and offer fewer if documented exclusions leave fewer options. Do not invent personalized quantities. Answer in the patient’s language.',
+].join('\n')
+
 const FAST36_MENTION = /\bfast[\s-]*36\b/i
 const SPANISH_MONTHS = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
@@ -112,15 +121,15 @@ export function buildAQBuddyPortalContext(
     weekInPhase: portal.weekInPhase ?? null,
   })
 
-  const jingGuide = preview && portal.phase === 'Jing'
-    ? getPhaseGuide(portal.phase)
-    : null
-  const jingReference = jingGuide
+  const foodReference = preview && portal.phase === 'Jing' ? JING_FOOD_REFERENCE
+    : preview && portal.phase === 'Qi' ? QI_FOOD_REFERENCE : null
+  const phaseGuide = foodReference ? getPhaseGuide(portal.phase) : null
+  const phaseReference = phaseGuide
     ? [
-        'AQSLIM JING PHASE GUIDE — GENERAL MATERIAL SHOWN IN MY AQSLIM',
-        portal.language === 'en' ? jingGuide.purposeEn : jingGuide.purposeEs,
+        `AQSLIM ${phaseGuide.phase.toUpperCase()} PHASE GUIDE — GENERAL MATERIAL SHOWN IN MY AQSLIM`,
+        portal.language === 'en' ? phaseGuide.purposeEn : phaseGuide.purposeEs,
         'The general guide and the phase PDF complement the recorded plan. Specific documented instructions take precedence. Do not claim to have read individual attachments.',
-        JING_FOOD_REFERENCE,
+        foodReference,
       ].join('\n')
     : ''
 
@@ -139,6 +148,6 @@ export function buildAQBuddyPortalContext(
         : []),
     ...facts,
     phaseFoodPolicy,
-    jingReference,
+    phaseReference,
   ].filter(Boolean).join('\n')
 }
