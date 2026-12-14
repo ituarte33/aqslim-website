@@ -51,6 +51,14 @@ const XUE_FOOD_REFERENCE = [
   'Put three named dishes first, each with two or three preparation steps. Use only options that honor documented restrictions. Do not invent individualized quantities, a daily remaining budget, or a phase-change date. Answer in the patient’s language.',
 ].join('\n')
 
+// Meal guidance from KenkoPath Fase4 YANGSHENG Negro.pdf in the progression folder.
+const YANG_SHENG_FOOD_REFERENCE = [
+  'AQSLIM meal source: KenkoPath Fase4 YANGSHENG Negro.pdf, phase 04.',
+  'Build meals around vegetables and a compatible protein. This phase allows whole grains such as quinoa, brown rice, oats, or whole-grain bread. The guide allows one serving of whole grains per day and up to one cup of cooked legumes a day. These are daily guide allowances, not assigned serving sizes or remaining budgets.',
+  'Whole fruit is preferred to juice. Avocado, olive oil, nuts, and seeds are examples of fat options when compatible with the recorded plan. Refined grains such as white rice and white bread are occasional choices, not defaults for these suggestions. Avoid sugary drinks and added sugar.',
+  'Put three named dishes first, each with two or three preparation steps, respecting documented restrictions. If choosing a whole grain or legumes, avoid assuming how much the patient has already eaten. Do not invent individualized quantities or suggest changing the Clinic phase. Answer in the patient’s language.',
+].join('\n')
+
 const FAST36_MENTION = /\bfast[\s-]*36\b/i
 const SPANISH_MONTHS = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
@@ -131,7 +139,8 @@ export function buildAQBuddyPortalContext(
 
   const foodReference = preview && portal.phase === 'Jing' ? JING_FOOD_REFERENCE
     : preview && portal.phase === 'Qi' ? QI_FOOD_REFERENCE
-    : preview && portal.phase === 'Xue' ? XUE_FOOD_REFERENCE : null
+    : preview && portal.phase === 'Xue' ? XUE_FOOD_REFERENCE
+    : preview && portal.phase === 'Yang Sheng' ? YANG_SHENG_FOOD_REFERENCE : null
   const phaseGuide = foodReference ? getPhaseGuide(portal.phase) : null
   const phaseReference = phaseGuide
     ? [
