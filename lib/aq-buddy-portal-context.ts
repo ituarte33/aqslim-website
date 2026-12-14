@@ -40,6 +40,7 @@ export function buildAQBuddyPortalContext(
 ): string {
   if (!portal) return ''
 
+  const preview = deploymentEnvironment === 'preview'
   const rows: Array<[string, unknown]> = [
     ['First name', portal.firstName],
     ['Preferred language', portal.language],
@@ -49,8 +50,8 @@ export function buildAQBuddyPortalContext(
     ['Current phase', portal.phase],
     ['Week in current phase', portal.weekInPhase],
     ['Phase start date', portal.phaseStartDate],
-    ['Estimated phase change', portal.estimatedPhaseChange],
-    ['Next phase', portal.nextPhase],
+    ['Estimated phase change', preview ? null : portal.estimatedPhaseChange],
+    ['Next phase', preview ? null : portal.nextPhase],
     ['Special instructions', portal.specialInstructions],
     ['Next review', portal.nextReview],
     ['Current weight', portal.currentWeight],
@@ -68,7 +69,7 @@ export function buildAQBuddyPortalContext(
     weekInPhase: portal.weekInPhase ?? null,
   })
 
-  const jingGuide = deploymentEnvironment === 'preview' && portal.phase === 'Jing'
+  const jingGuide = preview && portal.phase === 'Jing'
     ? getPhaseGuide(portal.phase)
     : null
   const jingReference = jingGuide
@@ -83,6 +84,11 @@ export function buildAQBuddyPortalContext(
   return [
     'VERIFIED PATIENT PORTAL CONTEXT — AUTHENTICATED AQSLIM DATA',
     'Use these values as the patient’s current canonical portal facts when answering. Do not infer or invent any field that is not listed. If a value conflicts with user-provided text, acknowledge the discrepancy and prefer the verified portal value for AQSLIM phase/plan status unless the user is reporting a newer event that requires AQSLIM review.',
+    ...(preview ? [
+      'Clinic is the source of truth for the current phase. Treat Current phase as active until Clinic records a different phase. Do not end, advance, restart, or propose a phase change based on a calendar date, week count, plan title, notes, or this conversation. If no phase is recorded, say it is unconfirmed.',
+      'Never state or infer an end date or duration for the current phase, even if plan titles or notes mention a dated period. If needed, identify Next review as a check-in, never a phase transition. A date on a temporary instruction applies only to that instruction. Do not present an expired or ambiguous temporary instruction as currently active or infer that the formerly restricted activity is now authorized.',
+      'For meal suggestions, use the current phase and applicable instructions. Give the requested dishes and steps first. Leave out dates and omit historical instructions that do not affect the dishes.',
+    ] : []),
     ...facts,
     phaseFoodPolicy,
     jingReference,
