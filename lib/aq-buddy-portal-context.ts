@@ -1,3 +1,4 @@
+import { getPhaseGuide } from './phase-materials'
 import { buildAQSLIMPhaseFoodPolicyContext } from './aqslim-phase-food-policy'
 
 export type AQBuddyPortalContextInput = {
@@ -22,9 +23,67 @@ function present(value: unknown): value is string | number {
     || (typeof value === 'number' && Number.isFinite(value))
 }
 
-export function buildAQBuddyPortalContext(portal: AQBuddyPortalContextInput | null): string {
+// Meal guidance from KenkoPath Fase1 JING Claro.pdf (Drive revision dated 2026-06-16).
+const JING_FOOD_REFERENCE = [
+  'AQSLIM meal source: KenkoPath Fase1 JING Claro.pdf, phase 01.',
+  'Use this document for Jing ingredient and preparation choices ahead of broader food-library examples. Patient-specific instructions documented in this encounter take priority. Never invent an exception or treat the guide as an individual prescription.',
+  'For meal ideas, choose from guide-listed proteins such as chicken, turkey, beef, pork, eggs, fish, and seafood. Use unbreaded fish and seafood, and meatballs without flour. For tuna, the guide prefers water-packed.',
+  'Guide-listed vegetable examples include nopales, chayote, spinach, mushrooms, broccoli, cabbage, and cauliflower. The guide calls for cooked tomato and limits zucchini and green beans to small amounts. Do not turn the guide’s vegetable allowance into a per-recipe serving.',
+  'Avoid adding bread, tortillas, grains, beans, potatoes, avocado, or fruit to the suggested recipes by default. Only apply a patient-specific exception explicitly documented for the current plan. Cheese is optional; favor recipes that do not need it.',
+  'The guide expresses its carb target in net carbs. If the recorded plan and guide express targets differently, avoid restating a target in this recipe response and do not convert between total and net carbs without supporting data.',
+  'For meal recommendations, put three named dishes first, with two short numbered preparation steps under each. Use the requested meal, or the next meal if unspecified. Choose three compatible options if available; if documented restrictions leave fewer, do not add incompatible options. Do not assign individual quantities unless documented for that dish or ingredient. End with at most one relevant recorded instruction if useful. Answer in the patient’s language.',
+].join('\n')
+
+const FAST36_MENTION = /\bfast[\s-]*36\b/i
+const SPANISH_MONTHS = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+  'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+]
+
+function clinicDate(date: Date) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' }).format(date)
+}
+
+function explicitFast36End(instruction: string): string | null {
+  const end = instruction.match(/\b(?:hasta(?: el)?|through|until)\s+(\d{4}-\d{2}-\d{2})\b/i)
+  const spanish = instruction.toLowerCase().match(/\bhasta(?: el)?\s+(\d{1,2}) de ([a-z]+) de (\d{4})\b/)
+  const month = spanish ? SPANISH_MONTHS.indexOf(spanish[2]) + 1 : 0
+  const value = end?.[1] ?? (spanish && month
+    ? [spanish[3], String(month).padStart(2, '0'), spanish[1].padStart(2, '0')].join('-')
+    : null)
+  if (!value) return null
+  const parsed = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null
+}
+
+function previewClinicInstructions(notes: string | null | undefined, today: string) {
+  const sentences = (notes ?? '').split(/(?<=[.!?;])\s+|\r?\n/).map(line => line.trim()).filter(Boolean)
+  const established = sentences.filter(line => FAST36_MENTION.test(line)
+    && /(?:\bsin\s+fast|\bno\s+(?:(?:hacer|realizar|iniciar|reanudar)\s+)?fast|\bavoid\s+fast|\bdo not (?:start |resume |do )?fast)/i.test(line))
+  const active = established.some(line => {
+    if (/\b(?:vencid[ao]|expired|cancelad[ao]|cancelled|suspendida la restricci[oó]n)\b/i.test(line)) return false
+    let end = explicitFast36End(line)
+    if (!end && /\b(?:durante este periodo|during this period)\b/i.test(line)) {
+      // Resolve a reference to the period only from the immediately preceding Clinic sentence.
+      end = explicitFast36End(sentences[sentences.indexOf(line) - 1] ?? '')
+    }
+    return end ? today <= end : /\b(?:hasta nuevo aviso|until further notice)\b/i.test(line)
+  })
+  return {
+    fastingRestrictionActive: active,
+    notes: sentences.filter(line => !FAST36_MENTION.test(line)).join(' '),
+  }
+}
+
+export function buildAQBuddyPortalContext(
+  portal: AQBuddyPortalContextInput | null,
+  deploymentEnvironment = process.env.VERCEL_ENV,
+  now = new Date(),
+): string {
   if (!portal) return ''
 
+  const clinicPhaseFlow = deploymentEnvironment === 'preview' || deploymentEnvironment === 'production'
+  const previewInstructions = clinicPhaseFlow ? previewClinicInstructions(portal.specialInstructions, clinicDate(now)) : null
   const rows: Array<[string, unknown]> = [
     ['First name', portal.firstName],
     ['Preferred language', portal.language],
@@ -34,9 +93,9 @@ export function buildAQBuddyPortalContext(portal: AQBuddyPortalContextInput | nu
     ['Current phase', portal.phase],
     ['Week in current phase', portal.weekInPhase],
     ['Phase start date', portal.phaseStartDate],
-    ['Estimated phase change', portal.estimatedPhaseChange],
-    ['Next phase', portal.nextPhase],
-    ['Special instructions', portal.specialInstructions],
+    ['Estimated phase change', clinicPhaseFlow ? null : portal.estimatedPhaseChange],
+    ['Next phase', clinicPhaseFlow ? null : portal.nextPhase],
+    ['Special instructions', previewInstructions?.notes ?? portal.specialInstructions],
     ['Next review', portal.nextReview],
     ['Current weight', portal.currentWeight],
     ['Goal weight', portal.goalWeight],
@@ -53,10 +112,33 @@ export function buildAQBuddyPortalContext(portal: AQBuddyPortalContextInput | nu
     weekInPhase: portal.weekInPhase ?? null,
   })
 
+  const jingGuide = clinicPhaseFlow && portal.phase === 'Jing'
+    ? getPhaseGuide(portal.phase)
+    : null
+  const jingReference = jingGuide
+    ? [
+        'AQSLIM JING PHASE GUIDE — GENERAL MATERIAL SHOWN IN MY AQSLIM',
+        portal.language === 'en' ? jingGuide.purposeEn : jingGuide.purposeEs,
+        'The general guide and the phase PDF complement the recorded plan. Specific documented instructions take precedence. Do not claim to have read individual attachments.',
+        JING_FOOD_REFERENCE,
+      ].join('\n')
+    : ''
+
   return [
     'VERIFIED PATIENT PORTAL CONTEXT — AUTHENTICATED AQSLIM DATA',
     'Use these values as the patient’s current canonical portal facts when answering. Do not infer or invent any field that is not listed. If a value conflicts with user-provided text, acknowledge the discrepancy and prefer the verified portal value for AQSLIM phase/plan status unless the user is reporting a newer event that requires AQSLIM review.',
+    ...(clinicPhaseFlow ? [
+      'Clinic is the source of truth for the current phase. Treat Current phase as active until Clinic records a different phase. Do not end, advance, restart, or propose a phase change based on a calendar date, week count, plan title, notes, or this conversation. If no phase is recorded, say it is unconfirmed.',
+      'Never state or infer an end date or duration for the current phase, even if plan titles or notes mention a dated period. If needed, identify Next review as a check-in, never a phase transition. A date on a temporary instruction applies only to that instruction. Do not present an expired or ambiguous temporary instruction as currently active or infer that the formerly restricted activity is now authorized.',
+      'For meal suggestions, use the current phase and applicable instructions. Give the requested dishes and steps first. Leave out dates and omit historical instructions that do not affect the dishes.',
+    ] : []),
+    ...(previewInstructions?.fastingRestrictionActive
+      ? ['Active Clinic instruction: avoid FAST 36. Mention it in a meal recommendation only if relevant.']
+      : previewInstructions
+        ? ['For meal recommendations, leave FAST 36 out. Clinic has no verified current restriction to relay. An earlier chat, plan title, phase, or fasting history does not establish one. This does not authorize fasting.']
+        : []),
     ...facts,
     phaseFoodPolicy,
+    jingReference,
   ].filter(Boolean).join('\n')
 }
