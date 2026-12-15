@@ -104,10 +104,12 @@ export function buildAQBuddyPortalContext(
   portal: AQBuddyPortalContextInput | null,
   deploymentEnvironment = process.env.VERCEL_ENV,
   now = new Date(),
+  mealReplyLanguage?: 'es' | 'en',
 ): string {
   if (!portal) return ''
 
   const preview = deploymentEnvironment === 'preview'
+  const replyLanguage = mealReplyLanguage ?? portal.language ?? 'es'
   const previewInstructions = preview ? previewClinicInstructions(portal.specialInstructions, clinicDate(now)) : null
   const rows: Array<[string, unknown]> = [
     ['First name', portal.firstName],
@@ -145,7 +147,7 @@ export function buildAQBuddyPortalContext(
   const phaseReference = phaseGuide
     ? [
         `AQSLIM ${phaseGuide.phase.toUpperCase()} PHASE GUIDE — GENERAL MATERIAL SHOWN IN MY AQSLIM`,
-        portal.language === 'en' ? phaseGuide.purposeEn : phaseGuide.purposeEs,
+        replyLanguage === 'en' ? phaseGuide.purposeEn : phaseGuide.purposeEs,
         'The general guide and the phase PDF complement the recorded plan. Specific documented instructions take precedence. Do not claim to have read individual attachments.',
         foodReference,
       ].join('\n')
@@ -161,8 +163,9 @@ export function buildAQBuddyPortalContext(
     ] : []),
     ...(preview ? [
       'For food recommendations, answer in the language requested in the latest message, using the recorded portal language only if no language is indicated.',
-      'For Spanish, use everyday Mexican ingredient names in headings and all preparation steps: frijoles for dry beans, ejotes for green beans, betabel for beet, calabacita for zucchini, jitomate for red tomato, and pimiento morrón for bell pepper. Avoid regionally ambiguous names such as habichuelas, judías verdes, remolacha, and calabacín. These are naming equivalents only; do not introduce ingredients that the current phase or plan excludes.',
-      'For English, use familiar Southern California meal names, ingredients and preparations. For example, a grilled chicken and avocado salad, a Baja-style fish and cabbage plate or a grain bowl may be familiar when compatible with the phase and current plan. Do not assume tortillas, avocado or grains are allowed just because they fit the region. Use English ingredient names; explain a regional term briefly when needed.',
+      replyLanguage === 'en'
+        ? 'For this meal recommendation, use English throughout, including every ingredient in the titles and steps. Use tomato, zucchini, bell pepper, green beans, beet, and beans. Use familiar Southern California meals such as grilled plates, lettuce wraps, and grain bowls when compatible. Do not assume tortillas, avocado or grains are allowed just because they fit the region.'
+        : 'Para esta recomendación, usa español de México en los títulos y los pasos. Di frijoles para los granos secos, ejotes para green beans, betabel, calabacita, jitomate y pimiento morrón. Evita habichuelas, judías verdes, remolacha y calabacín. Estos nombres no cambian los alimentos permitidos por la fase.',
       'Vary the main protein across the dishes when three suitable options exist. Two fish or two cuts of the same meat count as the same category for variety. Consider eligible categories from the phase guide such as poultry, fish, eggs, beef, pork, or legumes. In phases where plant proteins are available, consider a legume-based dish if the recorded plan permits it. If recent dishes are visible in this conversation, avoid repeating them when practical. Never claim access to meals outside the available context, or add an excluded food to achieve variety.',
     ] : []),
     ...(previewInstructions?.fastingRestrictionActive

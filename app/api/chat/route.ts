@@ -272,10 +272,13 @@ export async function POST(req: Request) {
     }]
   })
   const fastingContext = buildFast36BuddyContext(fastingSessions)
-  const portalContext = buildAQBuddyPortalContext(buddyProfile ?? portal)
   const latestUserText = messageText(
     [...messages].reverse().find((message) => message.role === 'user')
   )
+  const mealReplyLanguage = isMealSuggestionRequest(latestUserText)
+    ? /^Give me three specific dishes/i.test(latestUserText.trim()) ? 'en' : 'es'
+    : undefined
+  const portalContext = buildAQBuddyPortalContext(buddyProfile ?? portal, undefined, undefined, mealReplyLanguage)
   const requiredSafetyBlocks = [
     requiresDiabetesMedicationSafety(messages)
       ? diabetesSafetyBlockFor(latestUserText)
