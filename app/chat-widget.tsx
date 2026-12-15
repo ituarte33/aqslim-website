@@ -4,6 +4,7 @@ import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@clerk/nextjs'
 import { isMealSuggestionRequest, parseSuggestedMeals, recentMealSuggestions } from '@/lib/aq-buddy-meal-history'
+import { normalizeFoodPreferences, type FoodPreferences } from '@/lib/nutrition/food-preferences'
 import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { ChatMessage } from './chat-message'
 import { PilotFeedback } from './pilot-feedback'
@@ -111,6 +112,10 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
   const [bubble, setBubble]       = useState('')
   const [talking, setTalking]     = useState(false)
   const [messages, setMessages]   = useState<Message[]>([])
+  const [foodPreferences, setFoodPreferences] = useState<FoodPreferences | null>(null)
+  const [preferencesDismissed, setPreferencesDismissed] = useState(false)
+  const [editingPreferences, setEditingPreferences] = useState(false)
+  const [preferencesError, setPreferencesError] = useState(false)
   const [input, setInput]         = useState('')
   const [streaming, setStreaming] = useState(false)
   const [fontSize, setFontSize]   = useState(16)
@@ -195,6 +200,52 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
   useEffect(() => {
     if (fullScreen) setOpen(true)
   }, [fullScreen])
+
+  const preferenceOwner = syntheticProfile
+    ? (userId ? `${userId}:${syntheticProfile}` : null)
+    : !demo ? userId : null
+  const preferencesKey = mealHistoryEnabled && fullScreen && preferenceOwner
+    ? `aq-buddy-food-preferences:v1:${preferenceOwner}` : null
+
+  useEffect(() => {
+    if (!preferencesKey) return
+    try {
+      const value = localStorage.getItem(preferencesKey)
+      const saved = value ? JSON.parse(value) : null
+      setFoodPreferences(saved?.preferences ? normalizeFoodPreferences(saved.preferences) : null)
+      setPreferencesDismissed(saved?.dismissed === true)
+    } catch {
+      setFoodPreferences(null)
+      setPreferencesDismissed(false)
+    }
+    setEditingPreferences(new URLSearchParams(window.location.search).get('preferences') === '1')
+  }, [preferencesKey])
+
+  function saveFoodPreferences(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!preferencesKey) return
+    const form = new FormData(event.currentTarget)
+    const preferences = normalizeFoodPreferences(Object.fromEntries(form))
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify({ preferences }))
+    } catch {
+      setPreferencesError(true)
+      return
+    }
+    setFoodPreferences(preferences)
+    setPreferencesError(false)
+    setEditingPreferences(false)
+  }
+
+  function dismissFoodPreferences() {
+    setPreferencesDismissed(true)
+    if (!preferencesKey) return
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify({ dismissed: true }))
+    } catch {
+      // Dismissal still applies to this conversation.
+    }
+  }
 
   // A Home guidance link may carry a governed phase question. Prefill it for the
   // patient, but never auto-send: the patient keeps control of the conversation.
@@ -304,6 +355,7 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
           context: foodScannerContext,
           syntheticProfile,
           recentMeals: memoryKey ? readRecentMeals() : undefined,
+          foodPreferences: preferencesKey && isMealSuggestionRequest(text) ? foodPreferences : undefined,
         }),
       })
 
@@ -466,6 +518,44 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
             </div>
           </div>
 
+          {preferencesKey && (editingPreferences ? (
+            <form className="aqb-persistent-feedback" onSubmit={saveFoodPreferences}
+              aria-label={lang === 'es' ? 'Preferencias de comida' : 'Food preferences'}
+              style={{ display: 'grid', gap: 8, padding: '12px 16px' }}>
+              <p>{lang === 'es' ? 'Escribe los alimentos separados por comas. Puedes editar la lista cuando quieras.' : 'List foods separated by commas. You can edit this list anytime.'}</p>
+              {([
+                ['preferredFoods', 'Me gusta', 'I like'],
+                ['dislikedFoods', 'No me gusta', 'I dislike'],
+                ['excludedFoods', 'Debo evitarlo', 'I need to avoid'],
+              ] as const).map(([key, es, en]) => (
+                <label key={key} style={{ display: 'grid', gap: 4 }}>
+                  {lang === 'es' ? es : en}
+                  <input name={key} defaultValue={foodPreferences?.[key].join(', ')} maxLength={600} />
+                </label>
+              ))}
+              {preferencesError && <p role="alert">{lang === 'es' ? 'Este navegador no permitió guardar las preferencias.' : 'This browser could not save your preferences.'}</p>}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="submit" className="aqb-font-btn">{lang === 'es' ? 'Guardar preferencias' : 'Save preferences'}</button>
+                <button type="button" className="aqb-font-btn" onClick={() => setEditingPreferences(false)}>{lang === 'es' ? 'Cancelar' : 'Cancel'}</button>
+              </div>
+            </form>
+          ) : (
+            <div className="aqb-persistent-feedback" style={{ padding: '8px 16px' }}>
+              {!foodPreferences && !preferencesDismissed && isMealSuggestionRequest(input) && (
+                <p>{lang === 'es' ? '¿Quieres que te sugiera platos más a tu gusto?' : 'Want meal ideas that better match your tastes?'}</p>
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="aqb-font-btn" onClick={() => setEditingPreferences(true)}>
+                  {foodPreferences
+                    ? (lang === 'es' ? 'Editar mis preferencias' : 'Edit my preferences')
+                    : (lang === 'es' ? 'Elegir mis preferencias' : 'Choose my preferences')}
+                </button>
+                {!foodPreferences && !preferencesDismissed && isMealSuggestionRequest(input) && (
+                  <button type="button" className="aqb-font-btn" onClick={dismissFoodPreferences}>{lang === 'es' ? 'Ahora no' : 'Not now'}</button>
+                )}
+              </div>
+            </div>
+          ))}
           <div className="aqb-persistent-feedback">
             <PilotFeedback
               tool="AQ Buddy"

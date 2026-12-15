@@ -20,9 +20,10 @@ function formatDate(value: string | null, language: 'es' | 'en') {
 type PlanViewProps = {
   data: PatientPortalData
   demo?: boolean
+  foodPreferencesEnabled?: boolean
 }
 
-export function PlanView({ data, demo = false }: PlanViewProps) {
+export function PlanView({ data, demo = false, foodPreferencesEnabled = false }: PlanViewProps) {
   const [language] = usePortalLanguage(data.language, data.clienteId)
   const es = language === 'es'
   const plan = data.planName || data.phase || (es ? 'Por confirmar' : 'To be confirmed')
@@ -89,6 +90,11 @@ export function PlanView({ data, demo = false }: PlanViewProps) {
 
       <div className={styles.planActions}>
         <Link href={materialsPath} className={styles.outlineAction}>{es ? 'Ver mis materiales' : 'View my materials'} <ChevronIcon /></Link>
+        {foodPreferencesEnabled && (
+          <Link href={`${buddyPath}?preferences=1`} className={styles.outlineAction}>
+            {es ? 'Editar preferencias de comida' : 'Edit food preferences'}
+          </Link>
+        )}
         <Link href={buddyPath} className={styles.goldButton}>{es ? 'Preguntar a AQ Buddy' : 'Ask AQ Buddy'}</Link>
       </div>
 

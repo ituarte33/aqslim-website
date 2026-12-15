@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { AuthorizationError, requireCapability } from '@/lib/auth'
 import { getFast36SessionsByPatient, getMealLogForUser, getMealLogsBetween } from '@/lib/airtable'
+import { foodPreferencesContext } from '@/lib/nutrition/food-preferences'
 import { isMealSuggestionRequest, mealRotationContext } from '@/lib/aq-buddy-meal-history'
 import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { getPatientPortalData } from '@/lib/patient-portal'
@@ -238,11 +239,12 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Unauthorized' }, { status })
   }
 
-  const { messages, context, syntheticProfile, recentMeals }: {
+  const { messages, context, syntheticProfile, recentMeals, foodPreferences }: {
     messages: ChatMessage[]
     context?: unknown
     syntheticProfile?: unknown
     recentMeals?: unknown
+    foodPreferences?: unknown
   } = await req.json()
   const buddyProfile = getBuddyDemoProfile(syntheticProfile)
   if (buddyProfile && (process.env.VERCEL_ENV !== 'preview' || actor.role !== 'admin')) {
@@ -291,6 +293,8 @@ export async function POST(req: Request) {
     portalContext,
     process.env.VERCEL_ENV === 'preview' && isMealSuggestionRequest(latestUserText)
       ? mealRotationContext(recentMeals) : '',
+    process.env.VERCEL_ENV === 'preview' && isMealSuggestionRequest(latestUserText)
+      ? foodPreferencesContext(foodPreferences) : '',
     verifiedContext,
     fastingContext,
     requiredSafetyBlocks.length > 0 ? MEDICAL_SAFETY_RESPONSE_BOUNDARY : '',
