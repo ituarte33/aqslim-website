@@ -45,6 +45,7 @@ export function FoodPreferencePicker({ language, initial, saving, error, onSave,
     setDraft(current => {
       if (current[group].length >= 8) return current
       const selected = foodKey(foodLabel(food, true))
+      if (group !== 'excludedFoods' && current.excludedFoods.some(value => foodKey(foodLabel(value, true)) === selected)) return current
       const next = {
         preferredFoods: current.preferredFoods.filter(value => foodKey(foodLabel(value, true)) !== selected),
         dislikedFoods: current.dislikedFoods.filter(value => foodKey(foodLabel(value, true)) !== selected),
@@ -67,7 +68,10 @@ export function FoodPreferencePicker({ language, initial, saving, error, onSave,
             style={{ minHeight: 44, fontSize: '1rem', width: '100%' }}
             onChange={event => add(key, event.target.value)}>
             <option value="">{es ? 'Selecciona un alimento' : 'Select a food'}</option>
-            {foods.filter(([name]) => !draft[key].some(value => foodKey(foodLabel(value, true)) === foodKey(name)))
+            {foods.filter(([name]) => {
+              const unavailable = key === 'excludedFoods' ? draft[key] : [...draft[key], ...draft.excludedFoods]
+              return !unavailable.some(value => foodKey(foodLabel(value, true)) === foodKey(name))
+            })
               .map(([name, translated]) => <option key={name} value={name}>{es ? name : translated}</option>)}
           </select>
           {draft[key].length > 0 && (
