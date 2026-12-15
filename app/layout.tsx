@@ -64,7 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ClinicPlanPreparePersistence />
           <LanguageModal />
           {children}
-          <ClientSignedIn><ChatWidget /></ClientSignedIn>
+          <ClientSignedIn><ChatWidget mealHistoryEnabled={process.env.VERCEL_ENV === 'preview'} /></ClientSignedIn>
           <ClinicAriosLauncher />
           <NavAuthLinks />
         </ClerkLanguageProvider>

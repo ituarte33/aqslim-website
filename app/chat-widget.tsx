@@ -2,6 +2,8 @@
 
 import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useAuth } from '@clerk/nextjs'
+import { isMealSuggestionRequest, parseSuggestedMeals, recentMealSuggestions } from '@/lib/aq-buddy-meal-history'
 import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { ChatMessage } from './chat-message'
 import { PilotFeedback } from './pilot-feedback'
@@ -74,27 +76,28 @@ function detectState(text: string): BuddyState {
   return 'happy'
 }
 
-export function ChatWidget() {
+export function ChatWidget({ mealHistoryEnabled = false }: { mealHistoryEnabled?: boolean }) {
   const pathname = usePathname()
   if (pathname === '/my-aqslim/demo/buddy') {
     return (
       <Suspense fallback={null}>
-        <DemoBuddyChatWidget />
+        <DemoBuddyChatWidget mealHistoryEnabled={mealHistoryEnabled} />
       </Suspense>
     )
   }
-  return <ChatWidgetContent />
+  return <ChatWidgetContent mealHistoryEnabled={mealHistoryEnabled} />
 }
 
-function DemoBuddyChatWidget() {
+function DemoBuddyChatWidget({ mealHistoryEnabled }: { mealHistoryEnabled: boolean }) {
   const searchParams = useSearchParams()
   const profileId = searchParams.get('profile')
   const buddyProfile = getBuddyDemoProfile(profileId)
   if (searchParams.get('meal') || (buddyProfile && !searchParams.get('prompt'))) return null
-  return <ChatWidgetContent syntheticProfile={buddyProfile ? profileId ?? undefined : undefined} />
+  return <ChatWidgetContent mealHistoryEnabled={mealHistoryEnabled} syntheticProfile={buddyProfile ? profileId ?? undefined : undefined} />
 }
 
-function ChatWidgetContent({ syntheticProfile }: { syntheticProfile?: string } = {}) {
+function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { syntheticProfile?: string; mealHistoryEnabled: boolean }) {
+  const { userId } = useAuth()
   const pathname                  = usePathname()
   const router                    = useRouter()
   const inPatientPortal           = pathname.startsWith('/my-aqslim')
@@ -268,6 +271,18 @@ function ChatWidgetContent({ syntheticProfile }: { syntheticProfile?: string } =
     if (!text || streaming) return
     setInput('')
 
+    const member = syntheticProfile ?? (!demo ? userId : null)
+    const memoryKey = mealHistoryEnabled && member && isMealSuggestionRequest(text)
+      ? `aq-buddy-meals:v1:${member}` : null
+    function readRecentMeals() {
+      try {
+        const saved = memoryKey ? localStorage.getItem(memoryKey) : null
+        return recentMealSuggestions(saved ? JSON.parse(saved) : null)
+      } catch {
+        return []
+      }
+    }
+
     const userMsg: Message = { id: crypto.randomUUID(), role: 'user', content: text }
     const history = [...messages, userMsg]
     pendingUserScrollRef.current = true
@@ -288,6 +303,7 @@ function ChatWidgetContent({ syntheticProfile }: { syntheticProfile?: string } =
           messages: history.map(m => ({ role: m.role, content: m.content })),
           context: foodScannerContext,
           syntheticProfile,
+          recentMeals: memoryKey ? readRecentMeals() : undefined,
         }),
       })
 
@@ -312,6 +328,17 @@ function ChatWidgetContent({ syntheticProfile }: { syntheticProfile?: string } =
         if (done) break
         full += decoder.decode(value, { stream: true })
         setMessages(prev => { const n = [...prev]; n[n.length - 1] = { ...n[n.length - 1], content: full }; return n })
+      }
+
+      if (memoryKey) {
+        const suggestions = parseSuggestedMeals(full)
+        if (suggestions.length) {
+          try {
+            localStorage.setItem(memoryKey, JSON.stringify(recentMealSuggestions([...suggestions, ...readRecentMeals()])))
+          } catch {
+            // The chat remains usable when browser storage is unavailable.
+          }
+        }
       }
 
       const finalState = detectState(full)
