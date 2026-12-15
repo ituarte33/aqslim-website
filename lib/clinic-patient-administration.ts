@@ -5,7 +5,7 @@ import { getClienteById, updateCliente } from './airtable'
 import { getPortalAccessRecordByPatientRecordId } from './preview-entitlement-store'
 import { clinicRuntimeMode, clinicWritesPaused, assertClinicSourceWriteAllowed } from './clinic-runtime-policy'
 import { SYNTHETIC_PREVIEW_AIRTABLE_BASE_ID } from './nutrition/synthetic-preview-policy'
-import { administeredNotes, patientAdministration, planPatientMerge, type PatientAdminEvent, type AdminPatient } from './clinic-patient-administration-policy'
+import { administeredNotes, patientAdministration, patientPortalPaused, planPatientMerge, type PatientAdminEvent, type AdminPatient } from './clinic-patient-administration-policy'
 const NOTES_FIELD = 'fldpU1kw9F3aTArWQ'
 const REFERENCE_TABLES = ['tblkAuEOcCA5sek4n','tblSrSHrgmqTHyQzq','tbljMLa7RCRzBYZBI','tbl0cTWsYqv4R5n3u','tblSaxNRZxJLpsnIm']
 function configured() {
@@ -28,16 +28,17 @@ function patientSummary(p: AdminPatient) {
   const admin=patientAdministration(p.fields['Notas Generales'])
   return {history:admin.events.map(({action,at,reason,targetId,sourceId})=>({action,at,reason,targetId,sourceId})),id:p.id,name:String(p.fields['Nombre Completo'] ?? ''),email:String(p.fields.Email ?? ''),state:patientAdministration(p.fields['Notas Generales']).state}
 }
-export async function reviewPatientAdministration({patientId,targetId,action}: {patientId:string;targetId?:string;action:'archive'|'restore'|'merge'}) {
+export async function reviewPatientAdministration({patientId,targetId,action}: {patientId:string;targetId?:string;action:'archive'|'restore'|'merge'|'pause_portal'|'resume_portal'}) {
   configured()
   if (!/^rec[A-Za-z0-9]{14}$/.test(patientId) || (targetId && !/^rec[A-Za-z0-9]{14}$/.test(targetId))) throw new Error('INVALID_PATIENT')
   const source = await getClienteById(patientId)
   if (!source) throw new Error('PATIENT_NOT_FOUND')
   const state = patientAdministration(source.fields['Notas Generales'])
   if (action !== 'merge') {
-    const blockers = state.state === 'invalid' || state.state === 'merging' || state.state === 'merged'
+    const portalAction = action === 'pause_portal' || action === 'resume_portal'
+    const blockers = (portalAction && state.state !== 'active') || state.state === 'invalid' || state.state === 'merging' || state.state === 'merged'
       ? ['Este expediente requiere revisión de administración antes de modificarlo.'] : []
-    return {source,target:null,accounts:[],fields:{},review:{action,source:patientSummary(source),target:null,blockers,conflicts:[],additions:[],fingerprint:hash({action,source}),executionEnabled:clinicRuntimeMode()==='production' && !clinicWritesPaused(),alreadyDone:action==='archive'?state.state==='archived':state.state==='active'}}
+    return {source,target:null,accounts:[],fields:{},review:{action,source:patientSummary(source),target:null,blockers,conflicts:[],additions:[],fingerprint:hash({action,source}),executionEnabled:clinicRuntimeMode()==='production' && !clinicWritesPaused(),alreadyDone:portalAction ? patientPortalPaused(source)===(action==='pause_portal') : action==='archive'?state.state==='archived':state.state==='active'}}
   }
   if (!targetId || targetId === patientId) throw new Error('INVALID_PATIENT')
   const target = await getClienteById(targetId)
@@ -63,7 +64,7 @@ async function saveNotes(patient: AdminPatient, notes: string) {
   if (verified.fields['Notas Generales'] !== notes) throw new Error('PATIENT_ADMIN_VERIFY_FAILED')
   return verified
 }
-export async function executePatientAdministration(input: {patientId:string;targetId?:string;action:'archive'|'restore'|'merge';fingerprint:string;reason:string;actor:string;samePerson:boolean}) {
+export async function executePatientAdministration(input: {patientId:string;targetId?:string;action:'archive'|'restore'|'merge'|'pause_portal'|'resume_portal';fingerprint:string;reason:string;actor:string;samePerson:boolean}) {
   if (clinicRuntimeMode()!=='production') throw new Error('PATIENT_ADMIN_READ_ONLY')
   assertClinicSourceWriteAllowed()
   const snapshot = await reviewPatientAdministration(input)
@@ -72,6 +73,12 @@ export async function executePatientAdministration(input: {patientId:string;targ
   if (input.reason.trim().length<5 || input.reason.length>1000) throw new Error('REASON_REQUIRED')
   if (snapshot.review.alreadyDone) return {verified:true,state:patientAdministration(snapshot.source.fields['Notas Generales']).state}
   const event = {actor:input.actor,at:new Date().toISOString(),reason:input.reason.trim()}
+  if (input.action==='pause_portal' || input.action==='resume_portal') {
+    const paused=input.action==='pause_portal'
+    const saved=await saveNotes(snapshot.source,administeredNotes(snapshot.source.fields['Notas Generales'],'active',{...event,action:input.action}))
+    if (patientPortalPaused(saved)!==paused || patientAdministration(saved.fields['Notas Generales']).state!=='active') throw new Error('PATIENT_ADMIN_BLOCKED')
+    return {verified:true,state:'active',portalPaused:paused}
+  }
   if (input.action!=='merge') {
     const state=input.action==='archive'?'archived':'active'
     await saveNotes(snapshot.source,administeredNotes(snapshot.source.fields['Notas Generales'],state,{...event,action:input.action}))
@@ -123,3 +130,4 @@ export async function executePatientAdministration(input: {patientId:string;targ
   return {verified:true,state:'merged',targetId:target.id}
   } catch { throw new Error('MERGE_PENDING_REVIEW_REQUIRED') }
 }
+

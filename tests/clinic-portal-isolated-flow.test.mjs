@@ -15,7 +15,7 @@ const stub = source => 'data:text/javascript,' + encodeURIComponent(source)
 const mocked = {
   'server-only': '',
   'react': 'export const cache = f => f',
-  '@clerk/nextjs/server': 'export const currentUser = async () => globalThis.__aqslimTestUser',
+  '@clerk/nextjs/server': 'export const currentUser = async () => globalThis.__aqslimTestUser; export const clerkClient = async () => {throw new Error("Unexpected Clerk mutation or read")}',
   'next/server': 'export const NextResponse = Response; export const NextRequest = Request',
   'next/cache': 'export const revalidatePath = path => globalThis.__aqslimRevalidations.push(path)',
   '@/lib/ai-entitlement-access': 'export const evaluateAiEntitlementAccess = async () => ({allowed:true})',
@@ -24,6 +24,7 @@ const mocked = {
 }
 registerHooks({
   resolve(specifier, context, next) {
+    if(specifier==='./preview-entitlement-store') return {url:stub(mocked['@/lib/preview-entitlement-store']),shortCircuit:true}
     if (Object.hasOwn(mocked, specifier)) return {url:stub(mocked[specifier]),shortCircuit:true}
     if (specifier.startsWith('@/')) {
       const url = new URL(specifier.slice(2) + (specifier.endsWith('.ts')?'':'.ts'),root)
@@ -86,13 +87,24 @@ globalThis.fetch = async (input,init={})=>{
   const body=init.body?JSON.parse(init.body):null
   if(method!=='GET') writes.push({table,recordId,body})
   if(table==='tblek9goIGKMRJKXJ'){
+    if(method==='PATCH'){
+      assertSynthetic(recordId);assert.deepEqual(Object.keys(body.fields),['fldpU1kw9F3aTArWQ'])
+      patients.get(recordId).fields['Notas Generales']=body.fields.fldpU1kw9F3aTArWQ
+      return json(patients.get(recordId))
+    }
     assert.equal(method,'GET')
     if(recordId){assertSynthetic(recordId);return json(patients.get(recordId)??{},patients.has(recordId)?200:404)}
     const formula=url.searchParams.get('filterByFormula')??''
     const email=formula.match(/"([^"]+)"/)?.[1]
     return json({records:[...patients.values()].filter(p=>p.fields.Email===email)})
   }
-  if(table==='Consultas'){
+  if(table==='Consultas'||table==='tblCA6HruBsrZdXbZ'){
+    if(recordId){
+      const item=consultations.find(item=>item.id===recordId);assert.ok(item,'Unexpected consultation')
+      if(method==='PATCH'){assert.equal(table,'Consultas');assert.ok(Object.keys(body.fields).every(k=>['Peso (kg)','Notas del Terapeuta'].includes(k)));Object.assign(item.fields,body.fields)}
+      else assert.equal(method,'GET')
+      return json(item)
+    }
     assert.equal(method,'GET')
     return json({records:consultations}) // Same-name collision deliberately returned by transport.
   }
@@ -132,12 +144,18 @@ const auth=await import('../lib/auth.ts')
 const portal=await import('../lib/patient-portal.ts')
 const materials=await import('../lib/patient-materials.ts')
 const route=await import('../app/api/preview/clinic-plans/route.ts')
+const adminRoute=await import('../app/api/preview/clinic-patient-administration/route.ts')
+const consultAdmin=await import('../lib/clinic-consultation-admin.ts')
+const consultPolicy=await import('../lib/clinic-consultation-admin-policy.ts')
+const patientAdmin=await import('../lib/clinic-patient-administration-policy.ts')
+const airtable=await import('../lib/airtable.ts')
+const visitSource=await import('../lib/clinic-consultation-source.ts')
 const matRoute=await import('../app/api/preview/clinic-plan-materials/route.ts')
 const guideRoute=await import('../app/my-aqslim/materials/phase-document/route.ts')
 globalThis.__aqslimTestEntitlement = ({patientRecordId,canonicalSubjectId}) => {
   assert.equal(canonicalSubjectId,globalThis.__aqslimTestUser.id)
   assert.ok([A,B].includes(patientRecordId))
-  return {record:{tier:'portal_basic',status:'active',lastCompletedVisit:new Date().toISOString().slice(0,10),override:null,accessExpires:null}}
+  return {record:{tier:'portal_basic',status:'active',lastCompletedVisit:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date()),override:null,accessExpires:null}}
 }
 const guideRequest=phase=>new Request('https://clinic.example.test/my-aqslim/materials/phase-document?phase='+phase)
 const setUser=(email,patientId,verified=true)=>{
@@ -263,6 +281,66 @@ test('private PDF access is denied for sessions without entitlement and anonymou
     assert.equal((await guideRoute.GET(guideRequest('qi'))).status,401)
   }finally{globalThis.__aqslimTestEntitlement=prev}
 })
+test('an incomplete consultation can be voided, restored and corrected without deleting a record or changing other fields',async()=>{
+  const fixture={id:id(51),fields:{'ID Cliente':[A],'Fecha Consulta':'2026-12-05','Tipo de Consulta':'Cliente subsecuente','Notas del Terapeuta':'Synthetic clinical note'}}
+  consultations.push(fixture)
+  patients.get(A).fields.Consultas=[id(21),id(22),fixture.id]
+  setUser('admin@example.test',null)
+  const snapshot=await consultAdmin.reviewConsultationAdministration(A,fixture.id)
+  assert.equal(snapshot.review.missingWeight,true)
+  const command={patientId:A,consultationId:fixture.id,actor:'admin@example.test',fingerprint:snapshot.review.fingerprint}
+  await assert.rejects(()=>consultAdmin.executeConsultationAdministration({...command,action:'void',reason:'Fictitious duplicate',confirmation:'bad'}),/CONFIRMATION/)
+  const voided=await consultAdmin.executeConsultationAdministration({...command,action:'void',reason:'Fictitious duplicate',confirmation:'ANULAR CONSULTA'})
+  assert.equal(voided.review.state,'voided')
+  assert.ok(!consultations.find(c=>c.id===fixture.id).fields['Peso (kg)'])
+  assert.ok((await airtable.getConsultasForPatient(patients.get(A),true)).some(c=>c.id===fixture.id))
+  assert.ok(!(await airtable.getConsultasForPatient(patients.get(A))).some(c=>c.id===fixture.id))
+  assert.ok(!(await visitSource.getLinkedClinicConsultationsByPatientId(A)).some(c=>c.id===fixture.id))
+  await assert.rejects(()=>consultAdmin.executeConsultationAdministration({...command,action:'restore',reason:'Fictitious correction',confirmation:'RESTAURAR CONSULTA'}),/REVIEW_CHANGED/)
+  const restored=await consultAdmin.executeConsultationAdministration({...command,fingerprint:voided.review.fingerprint,action:'restore',reason:'Fictitious correction',confirmation:'RESTAURAR CONSULTA'})
+  assert.equal(restored.review.state,'active');assert.equal(restored.review.history.length,2)
+  assert.equal(consultPolicy.consultationAdministration(fixture.fields['Notas del Terapeuta']).notes,'Synthetic clinical note')
+  const before=structuredClone(fixture.fields)
+  const corrected=await consultAdmin.executeConsultationAdministration({...command,fingerprint:restored.review.fingerprint,action:'weight',weight:'79',unit:'kg',confirmation:'REGISTRAR PESO'})
+  assert.equal(corrected.review.missingWeight,false)
+  assert.deepEqual(fixture.fields,{...before,'Peso (kg)':79})
+  assert.ok((await airtable.getConsultasForPatient(patients.get(A))).some(c=>c.id===fixture.id))
+  setUser('a@example.test',A)
+  assert.ok((await portal.getPatientPortalData()).measurements.some(m=>m.id===fixture.id))
+  assert.ok(!consultations.find(c=>c.id===id(23)).fields['Notas del Terapeuta'])
+  await assert.rejects(()=>consultAdmin.reviewConsultationAdministration(B,fixture.id),/SCOPE_MISMATCH/)
+  fixture.fields['Monto Cobrado ($)']=30
+  const paid=await consultAdmin.reviewConsultationAdministration(A,fixture.id)
+  const writesBefore=writes.length
+  await assert.rejects(()=>consultAdmin.executeConsultationAdministration({...command,fingerprint:paid.review.fingerprint,action:'void',reason:'No accidental financial loss',confirmation:'ANULAR CONSULTA'}),/VOID_BLOCKED/)
+  assert.equal(writes.length,writesBefore)
+  delete fixture.fields['Monto Cobrado ($)']
+})
+test('manual portal suspension is reversible and does not archive the patient or change payments, plans or consultations',async()=>{
+  setUser('admin@example.test',null)
+  const request=(action,body)=>({...req(body?'POST':'GET',body,A),nextUrl:new URL('https://clinic.example.test/api?patientId='+A+'&action='+action)})
+  const before=structuredClone(patients.get(A))
+  const review=(await (await adminRoute.GET(request('pause_portal'))).json()).review
+  assert.equal(review.executionEnabled,true)
+  const body={patientId:A,action:'pause_portal',fingerprint:review.fingerprint,reason:'Synthetic access pause',confirmation:'SUSPENDER ACCESO'}
+  const paused=await adminRoute.POST(request('pause_portal',body));assert.equal(paused.status,200,JSON.stringify(await paused.clone().json()))
+  assert.ok(patientAdmin.patientPortalPaused(patients.get(A)))
+  assert.equal(patientAdmin.patientIsUnavailable(patients.get(A)),false)
+  assert.deepEqual({...patients.get(A).fields,'Notas Generales':undefined},{...before.fields,'Notas Generales':undefined})
+  setUser('a@example.test',A)
+  assert.ok(await auth.isOwnPatientPortalPaused())
+  await assert.rejects(()=>portal.getPatientPortalData(),{code:'FORBIDDEN'})
+  await assert.rejects(()=>auth.requireCapability('buddy:chat'),{code:'FORBIDDEN'})
+  await assert.rejects(()=>auth.requireCapability('appointments:book:self'),{code:'FORBIDDEN'})
+  assert.equal((await adminRoute.POST(request('pause_portal',body))).status,403)
+  setUser('b@example.test',null);assert.equal((await portal.getPatientPortalData()).clienteId,B)
+  setUser('admin@example.test',null)
+  const restoreReview=(await (await adminRoute.GET(request('resume_portal'))).json()).review
+  const resumed=await adminRoute.POST(request('resume_portal',{...body,action:'resume_portal',fingerprint:restoreReview.fingerprint,confirmation:'REACTIVAR ACCESO',reason:'Synthetic access resume'}))
+  assert.equal(resumed.status,200,JSON.stringify(await resumed.clone().json()))
+  assert.equal(patientAdmin.patientPortalPaused(patients.get(A)),false)
+  setUser('a@example.test',A);assert.equal((await portal.getPatientPortalData()).clienteId,A)
+})
 test('real unified Preview remains read-only even for admin',async()=>{
   process.env.VERCEL_ENV='preview'; process.env.VERCEL_GIT_COMMIT_REF='preview/clinic-myaq-unified-2026-12-14'
   setUser('admin@example.test',null)
@@ -270,5 +348,9 @@ test('real unified Preview remains read-only even for admin',async()=>{
   assert.equal((await route.POST(req('POST',draftBody))).status,409)
   assert.equal((await route.PUT(req('PUT',{patientId:A,confirmation:'PUBLICAR PLAN PREVIEW'}))).status,409)
   const result=await (await route.GET(req('GET',null))).json();assert.equal(result.readOnly,true)
+  assert.equal(writes.length,before)
+  await assert.rejects(()=>consultAdmin.executeConsultationAdministration({patientId:A,consultationId:id(51),action:'void',fingerprint:'test',actor:'admin@example.test',reason:'Preview must not write',confirmation:'ANULAR CONSULTA'}),/READ_ONLY/)
+  const pause=await adminRoute.POST(req('POST',{patientId:A,action:'pause_portal',confirmation:'SUSPENDER ACCESO',fingerprint:'test',reason:'Preview must not write'}))
+  assert.equal(pause.status,409)
   assert.equal(writes.length,before)
 })

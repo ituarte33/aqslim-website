@@ -3,7 +3,9 @@
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { patientAdministration } from '@/lib/clinic-patient-administration-policy'
+import { ClinicPortalPauseControl } from './clinic-portal-pause-control'
+import { consultationIsVoided } from '@/lib/clinic-consultation-admin-policy'
+import { patientAdministration, patientPortalPaused } from '@/lib/clinic-patient-administration-policy'
 import { UserButton } from '@clerk/nextjs'
 import type { Cliente, Consulta, CuestionarioSintoma } from '@/lib/airtable'
 import { pt } from '@/lib/portal-type'
@@ -429,7 +431,9 @@ const COL_LABELS: Record<string, { es: string; en: string }> = {
   '¿Tuvo Hambre?':             { es: '¿Tuvo Hambre?',             en: 'Hunger?'                 },
 }
 
-export function PatientDetailClient({ patient, consultations, cuestionarios, error, isAdmin }: Props) {
+export function PatientDetailClient({ patient, consultations: allConsultations, cuestionarios, error, isAdmin }: Props) {
+  const consultations=allConsultations.filter(item=>!consultationIsVoided(item))
+  const voidedConsultations=allConsultations.filter(consultationIsVoided)
   const router = useRouter()
   const [lang, setLang]           = useState<'es' | 'en'>('es')
   const [activeTab, setActiveTab] = useState<TabId>('weight')
@@ -521,6 +525,7 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
         {patient && (
           <>
             {inactive && <div role="status" style={{ padding: 20, border: '1px solid #C9A84C', marginBottom: 20 }}><strong>{lang === 'es' ? 'Expediente de sólo lectura' : 'Read-only record'}</strong><p>{administration.state === 'merged' ? 'Este duplicado fue unificado. Su historial original se conserva.' : 'El expediente está archivado o requiere revisión antes de volver a utilizarlo.'}</p>{administration.targetId && <Link href={`/dashboard/${administration.targetId}`}>Abrir expediente principal →</Link>}{isAdmin && <p><Link href={`/clinic-preview?patient=${patient.id}`}>Revisar administración del expediente →</Link></p>}</div>}
+            {isAdmin&&!inactive&&<ClinicPortalPauseControl patientId={patient.id} paused={patientPortalPaused(patient)} lang={lang}/>}
             {/* Patient header */}
             <div style={{ marginBottom: 40 }}>
               <p style={{ fontSize: pt.sm, color: '#9A9590', letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>
@@ -653,7 +658,10 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
               ))}
             </div>
 
-            {activeTab === 'weight' && <ConsultaTable consultations={consultations} columns={WEIGHT_COLS} lang={lang} heightCm={Number(patient?.fields['Estatura (cm)']) || undefined} />}
+            {activeTab === 'weight' && <>
+              <ConsultaTable consultations={consultations} columns={WEIGHT_COLS} lang={lang} heightCm={Number(patient?.fields['Estatura (cm)']) || undefined} />
+              {isAdmin && voidedConsultations.length>0 && <details style={{marginTop:20,color:'#9A9590'}}><summary>{lang==='es'?'Consultas anuladas o pendientes de revisión':'Voided consultations or pending review'} ({voidedConsultations.length})</summary><ul>{voidedConsultations.map(item=><li key={item.id}><Link href={`/dashboard/consultas/${item.id}`} style={{color:'#C9A84C'}}>{fmt(item.fields['Fecha Consulta'])} · {fmt(item.fields['Tipo de Consulta'])}</Link></li>)}</ul></details>}
+              </>}
             {activeTab === 'measurements' && <ConsultaTable consultations={consultations} columns={MEASUREMENTS_COLS} lang={lang} />}
             {activeTab === 'wellness' && <ConsultaTable consultations={consultations} columns={WELLNESS_COLS} lang={lang} />}
             {activeTab === 'notes' && <NotesTab consultations={consultations} lang={lang} patientId={patient?.id ?? null} isAdmin={isAdmin} />}
@@ -679,3 +687,4 @@ export function PatientDetailClient({ patient, consultations, cuestionarios, err
     </div>
   )
 }
+

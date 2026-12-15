@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
+import { reviewConsultationAdministration } from '@/lib/clinic-consultation-admin'
 import { getRole } from '@/lib/auth'
 import { getConsultaById, getClienteById, getSupplementos, type Consulta, type Cliente, type Suplemento } from '@/lib/airtable'
 import { ConsultaEditClient } from './consulta-edit-client'
@@ -36,5 +37,7 @@ export default async function ConsultaEditPage({
     error = e instanceof Error ? e.message : String(e)
   }
 
-  return <ConsultaEditClient consulta={consulta} patient={patient} supplementos={supplementos} error={error} />
+  const management = patient && consulta ? await reviewConsultationAdministration(patient.id, consulta.id).then(value=>value.review).catch(()=>null) : null
+  return <ConsultaEditClient management={management} consulta={consulta} patient={patient} supplementos={supplementos} error={error} />
 }
+

@@ -4,6 +4,9 @@ import { useState, useTransition } from 'react'
 import { UserButton } from '@clerk/nextjs'
 import type { Consulta, Cliente, Suplemento } from '@/lib/airtable'
 import { pt } from '@/lib/portal-type'
+import { ConsultationManagement } from './consultation-management'
+import type { reviewConsultationAdministration } from '@/lib/clinic-consultation-admin'
+import { consultationAdministration } from '@/lib/clinic-consultation-admin-policy'
 import { updateConsultaRecord } from './actions'
 
 type Props = {
@@ -11,6 +14,7 @@ type Props = {
   patient: Cliente | null
   supplementos: Suplemento[]
   error: string | null
+  management: Awaited<ReturnType<typeof reviewConsultationAdministration>>['review'] | null
 }
 
 type CartItem = { key: number; id: string; nombre: string; precio: number }
@@ -124,11 +128,11 @@ function parseExistingCart(notes: string): { cart: CartItem[]; unparsedNotes: st
   return { cart: items, unparsedNotes: items.length === 0 ? notes : '' }
 }
 
-export function ConsultaEditClient({ consulta, patient, supplementos, error }: Props) {
+export function ConsultaEditClient({ consulta, patient, supplementos, error, management }: Props) {
   const f = consulta?.fields ?? {}
 
   // ── pre-parse supplement notes into cart ───────────────────────────────────
-  const existingNotes = readStr(f['Notas del Terapeuta'])
+  const existingNotes = consultationAdministration(f['Notas del Terapeuta']).notes
   const { cart: initialCart, unparsedNotes: initialUnparsed } = parseExistingCart(existingNotes)
   const initialSuppTotal = initialCart.reduce((s, i) => s + i.precio, 0)
   const existingMonto    = typeof f['Monto Cobrado ($)'] === 'number' ? f['Monto Cobrado ($)'] as number : 0
@@ -177,7 +181,7 @@ export function ConsultaEditClient({ consulta, patient, supplementos, error }: P
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!consulta) return
+    if (!consulta || !management || management.state!=='active' || !management.executionEnabled) return
     setSaveError(null)
 
     const formData = new FormData(e.currentTarget)
@@ -305,7 +309,10 @@ export function ConsultaEditClient({ consulta, patient, supplementos, error }: P
           Los cambios se guardan directamente en el registro de Airtable.
         </p>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        {management&&<ConsultationManagement review={management}/>}
+        {(!management||management.state!=='active'||!management.executionEnabled)&&<p style={{color:'#E2C87A'}}>Edición de solo lectura.</p>}
+        <form onSubmit={handleSubmit}>
+          <fieldset disabled={!management||management.state!=='active'||!management.executionEnabled} style={{display:'flex',flexDirection:'column',gap:20,border:0,padding:0,margin:0,minWidth:0}}>
 
           <SectionDivider label="Tipo de Consulta" />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -636,6 +643,7 @@ export function ConsultaEditClient({ consulta, patient, supplementos, error }: P
               </button>
             )}
           </div>
+          </fieldset>
         </form>
       </main>
     </div>
@@ -681,3 +689,4 @@ function PageHeader({
     </header>
   )
 }
+

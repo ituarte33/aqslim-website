@@ -1,3 +1,4 @@
+import { consultationIsVoided, consultationVoidBlockers } from './clinic-consultation-admin-policy'
 import { patientAdministration, patientIsUnavailable } from './clinic-patient-administration-policy'
 import { parseSalesNotes } from './finance-metrics'
 import { isUpcomingAppointment } from './appointment-metrics'
@@ -864,6 +865,7 @@ export async function getConsultasFinanceData(): Promise<FinanceRecord[]> {
 
   const allRecords: FinanceRecord[] = []
   for (const c of consultaRecs) {
+    if (consultationIsVoided(c) && !consultationVoidBlockers(c).length) continue
     const fechaRaw = (c.fields['Fecha Consulta'] as string | undefined) ?? ''
     const date = fechaRaw.slice(0, 10)
     if (date.length < 10) continue
@@ -934,20 +936,18 @@ export async function createConsulta(fields: Record<string, unknown>): Promise<C
 }
 
 export async function hasConsulta(nombreCliente: string): Promise<boolean> {
-  const formula = encodeURIComponent(`{ID Cliente} = "${nombreCliente}"`)
-  const data = await airtableFetch(`/Consultas?filterByFormula=${formula}&maxRecords=1`)
-  return data.records.length > 0
+  return (await getConsultasByCliente(nombreCliente)).length > 0
 }
 
 export async function getConsultasByCliente(nombreCliente: string): Promise<Consulta[]> {
   const safeName = escapeAirtableString(nombreCliente.trim())
   const formula = encodeURIComponent(`{ID Cliente} = "${safeName}"`)
   const data = await airtableFetch(`/Consultas?filterByFormula=${formula}&sort%5B0%5D%5Bfield%5D=Fecha%20Consulta&sort%5B0%5D%5Bdirection%5D=desc`)
-  return data.records ?? []
+  return (data.records ?? []).filter((record: Consulta) => !consultationIsVoided(record))
 }
 
 // Read the reciprocal links so merged histories remain attached without a name search.
-export async function getConsultasForPatient(patient: Cliente): Promise<Consulta[]> {
+export async function getConsultasForPatient(patient: Cliente, includeVoided = false): Promise<Consulta[]> {
   if (!/^rec[A-Za-z0-9]{14}$/.test(patient.id)) throw new Error('Invalid patient record')
   const links = patient.fields.Consultas
   if (links === undefined) return []
@@ -962,7 +962,7 @@ export async function getConsultasForPatient(patient: Cliente): Promise<Consulta
       records.push(record)
     })
   }
-  return records.sort((a, b) => String(b.fields['Fecha Consulta'] ?? '').localeCompare(String(a.fields['Fecha Consulta'] ?? '')))
+  return records.filter(record => includeVoided || !consultationIsVoided(record)).sort((a, b) => String(b.fields['Fecha Consulta'] ?? '').localeCompare(String(a.fields['Fecha Consulta'] ?? '')))
 }
 
 export async function getConsultasByPatientId(clienteId: string, nombreCliente: string): Promise<Consulta[]> {
@@ -1484,3 +1484,4 @@ export async function updateFast36SessionOutcome(
     body: JSON.stringify({ fields }),
   })
 }
+

@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache'
 import { NextRequest, NextResponse } from 'next/server'
 import { getActor } from '@/lib/auth'
 import { clinicRuntimeEnvironment, clinicRuntimeMode, isClinicRuntimeOperatorIdentity } from '@/lib/clinic-runtime-policy'
@@ -12,8 +13,8 @@ async function founder() {
   if (!isClinicRuntimeOperatorIdentity({email:actor.email,emailVerified:actor.emailVerified,environment})) throw new Error('FORBIDDEN')
   return actor
 }
-function action(value:unknown):'archive'|'restore'|'merge' {
-  if(value!=='archive'&&value!=='restore'&&value!=='merge') throw new Error('INVALID_REQUEST')
+function action(value:unknown):'archive'|'restore'|'merge'|'pause_portal'|'resume_portal' {
+  if(value!=='archive'&&value!=='restore'&&value!=='merge'&&value!=='pause_portal'&&value!=='resume_portal') throw new Error('INVALID_REQUEST')
   return value
 }
 function failure(error:unknown) {
@@ -35,9 +36,12 @@ export async function POST(request:NextRequest) {
     if(clinicRuntimeMode()!=='production') throw new Error('PATIENT_ADMIN_READ_ONLY')
     const body=await request.json() as Record<string,unknown>
     const operation=action(body.action)
-    if(body.confirmation!==({archive:'ARCHIVAR',restore:'REACTIVAR',merge:'UNIFICAR'}[operation])) throw new Error('CONFIRMATION_REQUIRED')
+    if(body.confirmation!==({archive:'ARCHIVAR',restore:'REACTIVAR',merge:'UNIFICAR',pause_portal:'SUSPENDER ACCESO',resume_portal:'REACTIVAR ACCESO'}[operation])) throw new Error('CONFIRMATION_REQUIRED')
     if(typeof body.patientId!=='string'||typeof body.fingerprint!=='string'||typeof body.reason!=='string'||(body.targetId!==undefined&&typeof body.targetId!=='string')) throw new Error('INVALID_REQUEST')
     const result=await executePatientAdministration({patientId:body.patientId,targetId:body.targetId as string|undefined,action:operation,fingerprint:body.fingerprint,reason:body.reason,actor:actor.email,samePerson:body.samePerson===true})
+    revalidatePath('/dashboard/'+body.patientId)
+    revalidatePath('/my-aqslim')
     return NextResponse.json({ok:true,result},{headers})
   }catch(error){return failure(error)}
 }
+

@@ -34,7 +34,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     const nombreCliente = patient.fields['Nombre Completo'] ?? ''
     if (nombreCliente) {
       ;[consultations, cuestionarios] = await Promise.all([
-        getConsultasForPatient(patient),
+        getConsultasForPatient(patient, actor.role === 'admin'),
         getCuestionariosForPatient(patient),
       ])
     }
@@ -53,3 +53,4 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     />
   )
 }
+

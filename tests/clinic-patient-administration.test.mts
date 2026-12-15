@@ -163,7 +163,7 @@ test('administration endpoint requires Founder, same origin, production, and act
   const {NextRequest,NextResponse}=await import('next/server')
   let mode='candidate',actor:any=null,founder=true,writes=0
   const route=await load('../app/api/preview/clinic-patient-administration/route.ts',{
-    'next/server':{NextRequest,NextResponse},'@/lib/auth':{getActor:async()=>actor},
+    'next/server':{NextRequest,NextResponse},'next/cache':{revalidatePath:()=>{}},'@/lib/auth':{getActor:async()=>actor},
     '@/lib/clinic-runtime-policy':{clinicRuntimeEnvironment:()=>({}),clinicRuntimeMode:()=>mode,isClinicRuntimeOperatorIdentity:()=>founder},
     '@/lib/clinic-patient-administration':{reviewPatientAdministration:async()=>({review:{action:'archive'}}),executePatientAdministration:async()=>{writes++;return{verified:true}}},
   })
@@ -200,10 +200,11 @@ test('authenticated patient scope denies archived or merged histories even with 
   const code=ts.transpileModule(functionSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
   const exports:any={};let notes=policy.administeredNotes('','archived',event)
   class AuthorizationError extends Error{}
-  vm.runInNewContext(code,{exports,cache:(fn:any)=>fn,AuthorizationError,patientIsUnavailable:policy.patientIsUnavailable,requireActor:async()=>({role:'patient',boundPatientId:sourceId,email:'synthetic@example.test'}),getClientesByEmail:async()=>[],resolveAuthenticatedPatientScope:()=>sourceId,getClienteById:async()=>({id:sourceId,fields:{'Notas Generales':notes}})})
+  vm.runInNewContext(code,{exports,cache:(fn:any)=>fn,AuthorizationError,patientIsUnavailable:policy.patientIsUnavailable,patientPortalPaused:policy.patientPortalPaused,requireActor:async()=>({role:'patient',boundPatientId:sourceId,email:'synthetic@example.test'}),getClientesByEmail:async()=>[],resolveAuthenticatedPatientScope:()=>sourceId,getClienteById:async()=>({id:sourceId,fields:{'Notas Generales':notes}})})
   await assert.rejects(exports.getOwnPatient(),/FORBIDDEN/)
   notes=policy.administeredNotes(notes,'active',{...event,action:'restore'})
   assert.equal((await exports.getOwnPatient()).id,sourceId)
   notes=policy.administeredNotes(notes,'merged',{...event,action:'merge_completed',targetId})
   await assert.rejects(exports.getOwnPatient(),/FORBIDDEN/)
 })
+

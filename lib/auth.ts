@@ -1,5 +1,5 @@
 import 'server-only'
-import { patientIsUnavailable } from './clinic-patient-administration-policy'
+import { patientIsUnavailable, patientPortalPaused } from './clinic-patient-administration-policy'
 
 import { cache } from 'react'
 import { currentUser } from '@clerk/nextjs/server'
@@ -127,6 +127,10 @@ export async function requireActor(): Promise<AuthenticatedActor> {
 export async function requireCapability(capability: Capability): Promise<AuthenticatedActor> {
   const actor = await requireActor()
   assertRoleCapability(actor.role, capability)
+  if (actor.role === 'patient' && actor.boundPatientId) {
+    // A linked inactive/paused patient must not get an alternative self-service API path.
+    await getOwnPatient()
+  }
 
   if (capability === 'buddy:chat') {
     const access = await evaluateAiEntitlementAccess({
@@ -156,7 +160,7 @@ export const getOwnPatient = cache(async (): Promise<Cliente> => {
     ? await getClienteById(patientId)
     : matches[0]
   if (!patient || patient.id !== patientId) throw new AuthorizationError('PATIENT_NOT_FOUND')
-  if (patientIsUnavailable(patient)) throw new AuthorizationError('FORBIDDEN')
+  if (patientIsUnavailable(patient) || patientPortalPaused(patient)) throw new AuthorizationError('FORBIDDEN')
   return patient
 })
 
@@ -172,6 +176,13 @@ export async function requirePatientOwnership(
   const patient = await requireOwnPatient(capability)
   assertPatientOwnership(patient.id, requestedPatientId)
   return patient
+}
+
+export async function isOwnPatientPortalPaused(): Promise<boolean> {
+  const actor = await getActor()
+  if (!actor?.boundPatientId) return false
+  const patient = await getClienteById(actor.boundPatientId)
+  return patient.id !== actor.boundPatientId || patientIsUnavailable(patient) || patientPortalPaused(patient)
 }
 
 export async function getRole(): Promise<AppRole> {

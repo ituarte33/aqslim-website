@@ -1,4 +1,5 @@
 import 'server-only'
+import { consultationIsVoided } from './clinic-consultation-admin-policy'
 
 export type LinkedClinicConsultation = {
   id: string
@@ -6,6 +7,7 @@ export type LinkedClinicConsultation = {
     'Fecha Consulta'?: string
     'Tipo de Consulta'?: string
     'ID Cliente'?: string[]
+    'Notas del Terapeuta'?: string
   }
 }
 
@@ -49,7 +51,9 @@ export async function getLinkedClinicConsultationsByPatientId(
 
   if (linkedIds.length === 0) return []
 
-  return Promise.all(linkedIds.map(async consultationId => (
+  const visits = await Promise.all(linkedIds.map(async consultationId => (
     airtableGet(`/${CONSULTAS_TABLE}/${consultationId}`) as Promise<LinkedClinicConsultation>
   )))
+  return visits.filter(visit => !consultationIsVoided(visit))
 }
+

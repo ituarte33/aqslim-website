@@ -1,7 +1,7 @@
 export const PATIENT_ADMIN_START = '[MYAQ-PATIENT-ADMIN-v1]'
 export const PATIENT_ADMIN_END = '[/MYAQ-PATIENT-ADMIN-v1]'
 export type PatientAdminState = 'active' | 'archived' | 'merging' | 'merged' | 'invalid'
-export type PatientAdminEvent = { action: 'archive' | 'restore' | 'merge_started' | 'merge_completed'; at: string; actor: string; reason: string; targetId?: string; operationId?: string; sourceId?: string; before?: Record<string, unknown> }
+export type PatientAdminEvent = { action: 'archive' | 'restore' | 'merge_started' | 'merge_completed' | 'pause_portal' | 'resume_portal'; at: string; actor: string; reason: string; targetId?: string; operationId?: string; sourceId?: string; before?: Record<string, unknown> }
 export type PatientAdmin = { state: PatientAdminState; targetId?: string; events: PatientAdminEvent[] }
 export type AdminPatient = { id: string; fields: Record<string, unknown> }
 const validId = (value: unknown): value is string => typeof value === 'string' && /^rec[A-Za-z0-9]{14}$/.test(value)
@@ -14,10 +14,15 @@ export function patientAdministration(notes: unknown): PatientAdmin {
     if (tail.length !== 2 || tail[1].trim()) throw new Error()
     const data = JSON.parse(tail[0])
     if (data.version !== 1 || !['active','archived','merging','merged'].includes(data.state) || !Array.isArray(data.events)
-      || data.events.some((e: PatientAdminEvent) => !['archive','restore','merge_started','merge_completed'].includes(e.action) || !e.actor || !e.reason || !Number.isFinite(Date.parse(e.at)))) throw new Error()
+      || data.events.some((e: PatientAdminEvent) => !['archive','restore','merge_started','merge_completed','pause_portal','resume_portal'].includes(e.action) || !e.actor || !e.reason || !Number.isFinite(Date.parse(e.at)))) throw new Error()
     if (['merging','merged'].includes(data.state) && !validId(data.targetId)) throw new Error()
     return data
   } catch { return { state: 'invalid', events: [] } }
+}
+export function patientPortalPaused(patient: AdminPatient): boolean {
+  const admin = patientAdministration(patient.fields['Notas Generales'])
+  const event = [...admin.events].reverse().find(item => item.action === 'pause_portal' || item.action === 'resume_portal')
+  return event?.action === 'pause_portal'
 }
 export function patientIsUnavailable(patient: AdminPatient): boolean {
   return patientAdministration(patient.fields['Notas Generales']).state !== 'active'
@@ -48,6 +53,7 @@ export function planPatientMerge({ source, target, protectedReferences = 0, acco
   const blockers: string[] = [], conflicts: string[] = [], additions: { label: string; count: number }[] = []
   const fields: Record<string, unknown> = {}
   if (!validId(source.id) || !validId(target.id) || source.id === target.id) blockers.push('Selecciona dos expedientes distintos.')
+  if (patientPortalPaused(source) || patientPortalPaused(target)) blockers.push('Hay un acceso a My AQSLIM suspendido. Revisa la restricción antes de unificar.')
   if (patientIsUnavailable(source) || patientIsUnavailable(target)) blockers.push('Ambos expedientes deben estar activos y sin operaciones pendientes.')
   const sameEmail = Boolean(text(source.fields.Email) && text(source.fields.Email).toLowerCase() === text(target.fields.Email).toLowerCase())
   const phone = (p: AdminPatient) => text(p.fields['Teléfono']).replace(/\D/g,'').slice(-10)
@@ -76,3 +82,4 @@ export function planPatientMerge({ source, target, protectedReferences = 0, acco
   }
   return { blockers: [...new Set(blockers)], conflicts, additions, fields }
 }
+
