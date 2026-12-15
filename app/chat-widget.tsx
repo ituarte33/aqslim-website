@@ -6,6 +6,7 @@ import { useAuth } from '@clerk/nextjs'
 import { isMealSuggestionRequest } from '@/lib/aq-buddy-meal-history'
 import { normalizeFoodPreferences, type FoodPreferences } from '@/lib/nutrition/food-preferences'
 import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
+import { FoodPreferencePicker } from './food-preference-picker'
 import { ChatMessage } from './chat-message'
 import { PilotFeedback } from './pilot-feedback'
 
@@ -224,14 +225,8 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
     return () => abort.abort()
   }, [preferencesEndpoint, userId])
 
-  async function saveFoodPreferences(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function saveFoodPreferences(preferences: FoodPreferences) {
     if (!preferencesEndpoint || savingPreferences) return
-    const preferences = normalizeFoodPreferences(Object.fromEntries(new FormData(event.currentTarget)))
-    if (Object.values(preferences).some(foods => foods.length > 8)) {
-      setPreferencesError(true)
-      return
-    }
     setSavingPreferences(true)
     setPreferencesError(false)
     try {
@@ -508,26 +503,8 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
           </div>
 
           {preferencesEndpoint && (editingPreferences ? (
-            <form className="aqb-persistent-feedback" onSubmit={saveFoodPreferences}
-              aria-label={lang === 'es' ? 'Preferencias de comida' : 'Food preferences'}
-              style={{ display: 'grid', gap: 8, padding: '12px 16px' }}>
-              <p>{lang === 'es' ? 'Escribe hasta ocho alimentos por categoría, separados por comas.' : 'Enter up to eight foods per category, separated by commas.'}</p>
-              {([
-                ['preferredFoods', 'Me gusta', 'I like'],
-                ['dislikedFoods', 'No me gusta', 'I dislike'],
-                ['excludedFoods', 'Debo evitarlo', 'I need to avoid'],
-              ] as const).map(([key, es, en]) => (
-                <label key={key} style={{ display: 'grid', gap: 4 }}>
-                  {lang === 'es' ? es : en}
-                  <input name={key} defaultValue={foodPreferences?.[key].join(', ')} maxLength={440} />
-                </label>
-              ))}
-              {preferencesError && <p role="alert">{lang === 'es' ? 'No se pudieron guardar las preferencias. Revisa el límite de ocho alimentos por categoría e intenta de nuevo.' : 'Your preferences could not be saved. Check the eight-food limit per category and try again.'}</p>}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="submit" disabled={savingPreferences} className="aqb-font-btn">{lang === 'es' ? 'Guardar preferencias' : 'Save preferences'}</button>
-                <button type="button" className="aqb-font-btn" onClick={() => setEditingPreferences(false)}>{lang === 'es' ? 'Cancelar' : 'Cancel'}</button>
-              </div>
-            </form>
+            <FoodPreferencePicker language={lang} initial={foodPreferences} saving={savingPreferences}
+              error={preferencesError} onSave={saveFoodPreferences} onCancel={() => setEditingPreferences(false)} />
           ) : (
             <div className="aqb-persistent-feedback" style={{ padding: '8px 16px' }}>
               {!foodPreferences && !preferencesDismissed && isMealSuggestionRequest(input) && (
