@@ -26,6 +26,7 @@ function fmt(val: unknown): string {
   if (val == null) return '—'
   if (typeof val === 'boolean') return val ? 'Sí' : 'No'
   if (Array.isArray(val)) return val.join(', ') || '—'
+  if (typeof val === 'object') return '—'
   const s = String(val).trim()
   return s || '—'
 }

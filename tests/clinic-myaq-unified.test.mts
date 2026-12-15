@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import {
-  CLINIC_UNIFIED_PREVIEW_BRANCH, clinicRuntimeMode,
+  CLINIC_UNIFIED_PREVIEW_BRANCH, CLINIC_UNIFIED_RELEASE_BRANCH, clinicRuntimeMode,
   assertClinicSourceWriteAllowed, isClinicRuntimeOperatorIdentity,
   clinicUsesPreviewRecords, clinicPlanDraftKey,
 } from '../lib/clinic-runtime-policy.ts'
@@ -28,6 +28,14 @@ test('the unified Preview is restricted to the exact candidate branch; no produc
       else process.env[key] = saved[i]
     }
   }
+})
+
+test('the explicitly approved unified release accepts writes only in enabled production', () => {
+  const release = { VERCEL_GIT_COMMIT_REF: CLINIC_UNIFIED_RELEASE_BRANCH, MYAQ_CLINIC_ENABLED: 'enabled' }
+  assert.equal(clinicRuntimeMode({ ...release, VERCEL_ENV: 'preview' }), 'candidate')
+  assert.equal(clinicRuntimeMode({ ...release, VERCEL_ENV: 'production' }), 'production')
+  assert.equal(clinicRuntimeMode({ ...release, VERCEL_ENV: 'production', MYAQ_CLINIC_ENABLED: undefined }), null)
+  assert.equal(clinicRuntimeMode({ ...release, VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'release/unrelated' }), null)
 })
 
 const profiles = [

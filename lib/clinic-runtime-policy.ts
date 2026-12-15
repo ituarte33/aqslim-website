@@ -2,14 +2,15 @@ import { CLINIC_FOUNDER_EMAIL, isClinicPreviewEnvironment, type ClinicPreviewEnv
 
 export const CLINIC_RELEASE_BRANCH = 'release/clinic-production-candidate-2026-10-24'
 export const CLINIC_UNIFIED_PREVIEW_BRANCH = 'preview/clinic-myaq-unified-2026-12-14'
+export const CLINIC_UNIFIED_RELEASE_BRANCH = 'release/clinic-unified-2026-12-14'
 export type ClinicRuntimeEnvironment = ClinicPreviewEnvironment & { MYAQ_CLINIC_ENABLED?: string }
 export function clinicRuntimeEnvironment(): ClinicRuntimeEnvironment {
   return { VERCEL_ENV: process.env.VERCEL_ENV, VERCEL_GIT_COMMIT_REF: process.env.VERCEL_GIT_COMMIT_REF, MYAQ_CLINIC_ENABLED: process.env.MYAQ_CLINIC_ENABLED }
 }
 export function clinicRuntimeMode(environment = clinicRuntimeEnvironment()): 'preview' | 'candidate' | 'production' | null {
   if (isClinicPreviewEnvironment(environment)) return 'preview'
-  if (environment.VERCEL_ENV === 'preview' && [CLINIC_RELEASE_BRANCH, CLINIC_UNIFIED_PREVIEW_BRANCH].includes(environment.VERCEL_GIT_COMMIT_REF ?? '')) return 'candidate'
-  if (environment.VERCEL_ENV === 'production' && ['main', CLINIC_RELEASE_BRANCH].includes(environment.VERCEL_GIT_COMMIT_REF ?? '')
+  if (environment.VERCEL_ENV === 'preview' && [CLINIC_RELEASE_BRANCH, CLINIC_UNIFIED_PREVIEW_BRANCH, CLINIC_UNIFIED_RELEASE_BRANCH].includes(environment.VERCEL_GIT_COMMIT_REF ?? '')) return 'candidate'
+  if (environment.VERCEL_ENV === 'production' && ['main', CLINIC_RELEASE_BRANCH, CLINIC_UNIFIED_RELEASE_BRANCH].includes(environment.VERCEL_GIT_COMMIT_REF ?? '')
     && environment.MYAQ_CLINIC_ENABLED === 'enabled') return 'production'
   return null
 }
