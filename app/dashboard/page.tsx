@@ -1,3 +1,4 @@
+import { clinicRuntimeMode } from '@/lib/clinic-runtime-policy'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 import { auth, currentUser } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
@@ -14,6 +15,8 @@ export default async function DashboardPage() {
   const role = actor.role
 
   if (role === 'patient') {
+    // An unlinked patient must never create a prospect in a read-only candidate.
+    if (clinicRuntimeMode() === 'candidate') redirect('/my-aqslim')
     const email = actor.email
     let cliente
     try {
