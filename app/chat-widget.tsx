@@ -502,10 +502,11 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
             </div>
           </div>
 
-          {preferencesEndpoint && (editingPreferences ? (
+          {preferencesEndpoint && editingPreferences && (
             <FoodPreferencePicker language={lang} initial={foodPreferences} saving={savingPreferences}
               error={preferencesError} onSave={saveFoodPreferences} onCancel={() => setEditingPreferences(false)} />
-          ) : (
+          )}
+          {preferencesEndpoint && !editingPreferences && (
             <div className="aqb-persistent-feedback" style={{ padding: '8px 16px' }}>
               {!foodPreferences && !preferencesDismissed && isMealSuggestionRequest(input) && (
                 <p>{lang === 'es' ? '¿Quieres que te sugiera platos más a tu gusto?' : 'Want meal ideas that better match your tastes?'}</p>
@@ -521,24 +522,40 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
                 )}
               </div>
             </div>
-          ))}
-          <div className="aqb-persistent-feedback">
-            <PilotFeedback
-              tool="AQ Buddy"
-              language={lang}
-              context={{ surface: 'aq_buddy_chat', messageCount: messages.length }}
-              standalone
-            />
-          </div>
+          )}
+          {!fullScreen && (
+            <div className="aqb-persistent-feedback">
+              <PilotFeedback
+                tool="AQ Buddy"
+                language={lang}
+                context={{ surface: 'aq_buddy_chat', messageCount: messages.length }}
+                standalone
+              />
+            </div>
+          )}
 
-          <div ref={messagesRef} className="aqb-messages">
+          <div ref={messagesRef} className="aqb-messages"
+            style={editingPreferences ? { display: 'none' } : { minHeight: 0 }}>
+            {fullScreen && (
+              <details style={{ flexShrink: 0 }}>
+                <summary className="aqb-font-btn" style={{ width: 'fit-content', cursor: 'pointer' }}>
+                  {lang === 'es' ? 'Ayuda y reportes' : 'Help and reports'}
+                </summary>
+                <PilotFeedback
+                  tool="AQ Buddy"
+                  language={lang}
+                  context={{ surface: 'aq_buddy_chat', messageCount: messages.length }}
+                  standalone
+                />
+              </details>
+            )}
             {messages.map((m, i) => (
               <div
                 key={m.id}
                 ref={m.role === 'user' ? latestUserRef : undefined}
                 className={`aqb-msg-row ${m.role}${m.feedbackEligible ? ' aqb-msg-row--feedback' : ''}`}
               >
-                <div className={`aqb-msg ${m.role}`} style={{ fontSize }}>
+                <div className={`aqb-msg ${m.role}`} style={fullScreen && m.role === 'assistant' ? { fontSize, maxWidth: '100%' } : { fontSize }}>
                   {m.content
                     ? m.role === 'assistant' ? <ChatMessage content={m.content} /> : m.content
                     : (streaming && i === messages.length - 1)
@@ -571,7 +588,7 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
             ) : null}
           </div>
 
-          <div className="aqb-input-row">
+          <div className="aqb-input-row" style={editingPreferences ? { display: 'none' } : undefined}>
             <textarea
               ref={inputRef}
               className="aqb-input"
