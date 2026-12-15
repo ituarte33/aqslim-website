@@ -116,6 +116,13 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
   const [foodPreferences, setFoodPreferences] = useState<FoodPreferences | null>(null)
   const [preferencesDismissed, setPreferencesDismissed] = useState(false)
   const [editingPreferences, setEditingPreferences] = useState(false)
+  const [readingRecommendation, setReadingRecommendation] = useState<string | null>(null)
+  const recommendationDialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = recommendationDialogRef.current
+    if (readingRecommendation && dialog && !dialog.open) dialog.showModal()
+  }, [readingRecommendation])
   const [preferencesError, setPreferencesError] = useState(false)
   const [input, setInput]         = useState('')
   const [streaming, setStreaming] = useState(false)
@@ -556,6 +563,14 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
                 className={`aqb-msg-row ${m.role}${m.feedbackEligible ? ' aqb-msg-row--feedback' : ''}`}
               >
                 <div className={`aqb-msg ${m.role}`} style={fullScreen && m.role === 'assistant' ? { fontSize, maxWidth: '100%' } : { fontSize }}>
+                  {fullScreen && m.role === 'assistant' && m.content && m.question &&
+                    isMealSuggestionRequest(m.question) && !m.errorCode &&
+                    !(streaming && i === messages.length - 1) && (
+                      <button type="button" className="aqb-font-btn" style={{ minHeight: 44, marginBottom: 10 }}
+                        onClick={() => setReadingRecommendation(m.content)}>
+                        {lang === 'es' ? 'Ver a pantalla completa' : 'View full screen'}
+                      </button>
+                  )}
                   {m.content
                     ? m.role === 'assistant' ? <ChatMessage content={m.content} /> : m.content
                     : (streaming && i === messages.length - 1)
@@ -609,6 +624,35 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
         </div>
       )}
 
+      {readingRecommendation && (
+        <dialog ref={recommendationDialogRef}
+          aria-label={lang === 'es' ? 'Recomendaciones de AQ Buddy' : 'AQ Buddy recommendations'}
+          onClose={() => setReadingRecommendation(null)}
+          style={{
+            position: 'fixed', inset: 0, margin: 0, padding: 0, border: 0,
+            width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none',
+            background: '#161616', color: '#FAFAF8', overflowY: 'auto',
+          }}>
+          <header style={{
+            position: 'sticky', top: 0, background: '#161616', zIndex: 1,
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
+            padding: 'max(12px, env(safe-area-inset-top)) 16px 12px',
+            borderBottom: '1px solid rgba(201,168,76,.35)',
+          }}>
+            <strong>{lang === 'es' ? 'Recomendaciones de AQ Buddy' : 'AQ Buddy recommendations'}</strong>
+            <button type="button" className="aqb-font-btn" style={{ minHeight: 44 }}
+              onClick={() => recommendationDialogRef.current?.close()}>
+              {lang === 'es' ? 'Volver al chat' : 'Back to chat'}
+            </button>
+          </header>
+          <article style={{
+            maxWidth: 720, margin: '0 auto', padding: '20px 16px max(24px, env(safe-area-inset-bottom))',
+            fontSize, lineHeight: 1.65, overflowWrap: 'anywhere',
+          }}>
+            <ChatMessage content={readingRecommendation} />
+          </article>
+        </dialog>
+      )}
     </div>
   )
 }
