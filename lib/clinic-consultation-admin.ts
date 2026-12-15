@@ -17,7 +17,7 @@ export async function reviewConsultationAdministration(patientId:string, consult
   if (!idOkay(patientId) || !idOkay(consultationId)) throw new Error('CONSULTATION_NOT_FOUND')
   const [patient,consultation] = await Promise.all([getClienteById(patientId),getConsultaById(consultationId)])
   if (patient.id!==patientId || consultation.id!==consultationId || !consultationBelongsToPatient(consultation,patientId)
-    || !patient.fields.Consultas?.includes(consultationId)) throw new Error('CONSULTATION_SCOPE_MISMATCH')
+    || (!Array.isArray(patient.fields.Consultas) || !patient.fields.Consultas.includes(consultationId))) throw new Error('CONSULTATION_SCOPE_MISMATCH')
   const admin=consultationAdministration(consultation.fields['Notas del Terapeuta'])
   return {patient,consultation,review:{
     patientId, consultationId, state:admin.state, date:String(consultation.fields['Fecha Consulta']??''),

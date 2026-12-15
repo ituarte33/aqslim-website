@@ -19,7 +19,7 @@ export async function updateConsultaRecord(
   const patientId=record.fields['ID Cliente']?.[0]
   if(record.id!==consultaId || !patientId || consultationAdministration(record.fields['Notas del Terapeuta']).state!=='active') throw new Error('Consulta de solo lectura.')
   const patient=await getClienteById(patientId)
-  if(patient.id!==patientId || patientIsUnavailable(patient) || !patient.fields.Consultas?.includes(consultaId)) throw new Error('Consulta de solo lectura.')
+  if(patient.id!==patientId || patientIsUnavailable(patient) || (!Array.isArray(patient.fields.Consultas) || !patient.fields.Consultas.includes(consultaId))) throw new Error('Consulta de solo lectura.')
 
   function num(key: string): number | null {
     const v = parseFloat((formData.get(key) as string | null) ?? '')
