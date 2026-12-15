@@ -2,7 +2,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { AuthorizationError, requireCapability } from '@/lib/auth'
 import { getFast36SessionsByPatient, getMealLogForUser, getMealLogsBetween } from '@/lib/airtable'
 import { foodPreferencesContext } from '@/lib/nutrition/food-preferences'
-import { isMealSuggestionRequest, mealRotationContext } from '@/lib/aq-buddy-meal-history'
+import { appendMealHistory, mealAccountScope, readMealAccount } from '@/lib/aq-buddy-meal-account'
+import { isMealSuggestionRequest, mealRotationContext, parseSuggestedMeals } from '@/lib/aq-buddy-meal-history'
 import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { getPatientPortalData } from '@/lib/patient-portal'
 import { buildAQBuddyPortalContext } from '@/lib/aq-buddy-portal-context'
@@ -239,12 +240,10 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Unauthorized' }, { status })
   }
 
-  const { messages, context, syntheticProfile, recentMeals, foodPreferences }: {
+  const { messages, context, syntheticProfile }: {
     messages: ChatMessage[]
     context?: unknown
     syntheticProfile?: unknown
-    recentMeals?: unknown
-    foodPreferences?: unknown
   } = await req.json()
   const buddyProfile = getBuddyDemoProfile(syntheticProfile)
   if (buddyProfile && (process.env.VERCEL_ENV !== 'preview' || actor.role !== 'admin')) {
@@ -278,6 +277,9 @@ export async function POST(req: Request) {
   const mealReplyLanguage = isMealSuggestionRequest(latestUserText)
     ? /^Give me three specific dishes/i.test(latestUserText.trim()) ? 'en' : 'es'
     : undefined
+  const mealScope = mealReplyLanguage ? mealAccountScope(actor, syntheticProfile) : null
+  const mealAccount = mealScope ? await readMealAccount(mealScope).catch(() => null) : null
+  if (mealScope && !mealAccount) return Response.json({ error: 'meal_preferences_unavailable' }, { status: 503 })
   const portalContext = buildAQBuddyPortalContext(buddyProfile ?? portal, undefined, undefined, mealReplyLanguage)
   const requiredSafetyBlocks = [
     requiresDiabetesMedicationSafety(messages)
@@ -294,10 +296,8 @@ export async function POST(req: Request) {
   const systemPrompt = [
     SYSTEM_PROMPT,
     portalContext,
-    process.env.VERCEL_ENV === 'preview' && isMealSuggestionRequest(latestUserText)
-      ? mealRotationContext(recentMeals) : '',
-    process.env.VERCEL_ENV === 'preview' && isMealSuggestionRequest(latestUserText)
-      ? foodPreferencesContext(foodPreferences) : '',
+    mealRotationContext(mealAccount?.recentMeals),
+    foodPreferencesContext(mealAccount?.preferences),
     verifiedContext,
     fastingContext,
     requiredSafetyBlocks.length > 0 ? MEDICAL_SAFETY_RESPONSE_BOUNDARY : '',
@@ -316,6 +316,7 @@ export async function POST(req: Request) {
       const encoder = new TextEncoder()
       let providerUsed = providerDecision.provider
       let openAIEmittedText = false
+      let mealResponse = ''
 
       try {
         if (providerDecision.provider === 'openai') {
@@ -326,6 +327,7 @@ export async function POST(req: Request) {
               maxOutputTokens: 2048,
             })) {
               openAIEmittedText = true
+              if (mealScope) mealResponse += delta
               controller.enqueue(encoder.encode(delta))
             }
             console.info('[aq-buddy-provider]', {
@@ -342,6 +344,7 @@ export async function POST(req: Request) {
               errorType: error instanceof Error ? error.name : 'unknown',
             })
             for await (const delta of streamAnthropicAQBuddyText(systemPrompt, messages)) {
+              if (mealScope) mealResponse += delta
               controller.enqueue(encoder.encode(delta))
             }
           }
@@ -351,10 +354,14 @@ export async function POST(req: Request) {
             reason: providerDecision.reason,
           })
           for await (const delta of streamAnthropicAQBuddyText(systemPrompt, messages)) {
+            if (mealScope) mealResponse += delta
             controller.enqueue(encoder.encode(delta))
           }
         }
 
+        if (mealScope && requiredSafetyBlocks.length === 0) {
+          await appendMealHistory(mealScope, parseSuggestedMeals(mealResponse)).catch(() => {})
+        }
         if (requiredSafetyBlocks.length > 0) {
           controller.enqueue(
             encoder.encode(`\n\n---\n\n${requiredSafetyBlocks.join('\n\n---\n\n')}`)

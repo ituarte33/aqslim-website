@@ -3,7 +3,7 @@
 import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@clerk/nextjs'
-import { isMealSuggestionRequest, parseSuggestedMeals, recentMealSuggestions } from '@/lib/aq-buddy-meal-history'
+import { isMealSuggestionRequest } from '@/lib/aq-buddy-meal-history'
 import { normalizeFoodPreferences, type FoodPreferences } from '@/lib/nutrition/food-preferences'
 import { getBuddyDemoProfile } from '@/lib/demo-profile-route'
 import { ChatMessage } from './chat-message'
@@ -201,50 +201,64 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
     if (fullScreen) setOpen(true)
   }, [fullScreen])
 
-  const preferenceOwner = syntheticProfile
-    ? (userId ? `${userId}:${syntheticProfile}` : null)
-    : !demo ? userId : null
-  const preferencesKey = mealHistoryEnabled && fullScreen && preferenceOwner
-    ? `aq-buddy-food-preferences:v1:${preferenceOwner}` : null
+  const preferencesEndpoint = mealHistoryEnabled && fullScreen && userId && (!demo || syntheticProfile)
+    ? `/api/preview/aq-buddy-meal-preferences${syntheticProfile ? `?profile=${encodeURIComponent(syntheticProfile)}` : ''}`
+    : null
+  const [savingPreferences, setSavingPreferences] = useState(false)
 
   useEffect(() => {
-    if (!preferencesKey) return
-    try {
-      const value = localStorage.getItem(preferencesKey)
-      const saved = value ? JSON.parse(value) : null
-      setFoodPreferences(saved?.preferences ? normalizeFoodPreferences(saved.preferences) : null)
-      setPreferencesDismissed(saved?.dismissed === true)
-    } catch {
-      setFoodPreferences(null)
-      setPreferencesDismissed(false)
-    }
+    if (!preferencesEndpoint) return
+    const abort = new AbortController()
+    setFoodPreferences(null)
+    setPreferencesDismissed(false)
     setEditingPreferences(new URLSearchParams(window.location.search).get('preferences') === '1')
-  }, [preferencesKey])
+    void fetch(preferencesEndpoint, { signal: abort.signal, cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) return
+        const saved = await response.json()
+        if (abort.signal.aborted) return
+        setFoodPreferences(saved.preferences ? normalizeFoodPreferences(saved.preferences) : null)
+        setPreferencesDismissed(saved.dismissed === true)
+      })
+      .catch(() => {})
+    return () => abort.abort()
+  }, [preferencesEndpoint, userId])
 
-  function saveFoodPreferences(event: React.FormEvent<HTMLFormElement>) {
+  async function saveFoodPreferences(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!preferencesKey) return
-    const form = new FormData(event.currentTarget)
-    const preferences = normalizeFoodPreferences(Object.fromEntries(form))
-    try {
-      localStorage.setItem(preferencesKey, JSON.stringify({ preferences }))
-    } catch {
+    if (!preferencesEndpoint || savingPreferences) return
+    const preferences = normalizeFoodPreferences(Object.fromEntries(new FormData(event.currentTarget)))
+    if (Object.values(preferences).some(foods => foods.length > 8)) {
       setPreferencesError(true)
       return
     }
-    setFoodPreferences(preferences)
+    setSavingPreferences(true)
     setPreferencesError(false)
-    setEditingPreferences(false)
+    try {
+      const response = await fetch(preferencesEndpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preferences }),
+      })
+      if (!response.ok) throw new Error('preferences_save_failed')
+      const saved = await response.json()
+      setFoodPreferences(normalizeFoodPreferences(saved.preferences))
+      setEditingPreferences(false)
+    } catch {
+      setPreferencesError(true)
+    } finally {
+      setSavingPreferences(false)
+    }
   }
 
   function dismissFoodPreferences() {
     setPreferencesDismissed(true)
-    if (!preferencesKey) return
-    try {
-      localStorage.setItem(preferencesKey, JSON.stringify({ dismissed: true }))
-    } catch {
-      // Dismissal still applies to this conversation.
-    }
+    if (!preferencesEndpoint) return
+    void fetch(preferencesEndpoint, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dismissed: true }),
+    }).catch(() => {})
   }
 
   // A Home guidance link may carry a governed phase question. Prefill it for the
@@ -322,18 +336,6 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
     if (!text || streaming) return
     setInput('')
 
-    const member = syntheticProfile ?? (!demo ? userId : null)
-    const memoryKey = mealHistoryEnabled && member && isMealSuggestionRequest(text)
-      ? `aq-buddy-meals:v1:${member}` : null
-    function readRecentMeals() {
-      try {
-        const saved = memoryKey ? localStorage.getItem(memoryKey) : null
-        return recentMealSuggestions(saved ? JSON.parse(saved) : null)
-      } catch {
-        return []
-      }
-    }
-
     const userMsg: Message = { id: crypto.randomUUID(), role: 'user', content: text }
     const history = [...messages, userMsg]
     pendingUserScrollRef.current = true
@@ -354,8 +356,6 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
           messages: history.map(m => ({ role: m.role, content: m.content })),
           context: foodScannerContext,
           syntheticProfile,
-          recentMeals: memoryKey ? readRecentMeals() : undefined,
-          foodPreferences: preferencesKey && isMealSuggestionRequest(text) ? foodPreferences : undefined,
         }),
       })
 
@@ -380,17 +380,6 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
         if (done) break
         full += decoder.decode(value, { stream: true })
         setMessages(prev => { const n = [...prev]; n[n.length - 1] = { ...n[n.length - 1], content: full }; return n })
-      }
-
-      if (memoryKey) {
-        const suggestions = parseSuggestedMeals(full)
-        if (suggestions.length) {
-          try {
-            localStorage.setItem(memoryKey, JSON.stringify(recentMealSuggestions([...suggestions, ...readRecentMeals()])))
-          } catch {
-            // The chat remains usable when browser storage is unavailable.
-          }
-        }
       }
 
       const finalState = detectState(full)
@@ -518,11 +507,11 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
             </div>
           </div>
 
-          {preferencesKey && (editingPreferences ? (
+          {preferencesEndpoint && (editingPreferences ? (
             <form className="aqb-persistent-feedback" onSubmit={saveFoodPreferences}
               aria-label={lang === 'es' ? 'Preferencias de comida' : 'Food preferences'}
               style={{ display: 'grid', gap: 8, padding: '12px 16px' }}>
-              <p>{lang === 'es' ? 'Escribe los alimentos separados por comas. Puedes editar la lista cuando quieras.' : 'List foods separated by commas. You can edit this list anytime.'}</p>
+              <p>{lang === 'es' ? 'Escribe hasta ocho alimentos por categoría, separados por comas.' : 'Enter up to eight foods per category, separated by commas.'}</p>
               {([
                 ['preferredFoods', 'Me gusta', 'I like'],
                 ['dislikedFoods', 'No me gusta', 'I dislike'],
@@ -530,12 +519,12 @@ function ChatWidgetContent({ syntheticProfile, mealHistoryEnabled }: { synthetic
               ] as const).map(([key, es, en]) => (
                 <label key={key} style={{ display: 'grid', gap: 4 }}>
                   {lang === 'es' ? es : en}
-                  <input name={key} defaultValue={foodPreferences?.[key].join(', ')} maxLength={600} />
+                  <input name={key} defaultValue={foodPreferences?.[key].join(', ')} maxLength={440} />
                 </label>
               ))}
-              {preferencesError && <p role="alert">{lang === 'es' ? 'Este navegador no permitió guardar las preferencias.' : 'This browser could not save your preferences.'}</p>}
+              {preferencesError && <p role="alert">{lang === 'es' ? 'No se pudieron guardar las preferencias. Revisa el límite de ocho alimentos por categoría e intenta de nuevo.' : 'Your preferences could not be saved. Check the eight-food limit per category and try again.'}</p>}
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="submit" className="aqb-font-btn">{lang === 'es' ? 'Guardar preferencias' : 'Save preferences'}</button>
+                <button type="submit" disabled={savingPreferences} className="aqb-font-btn">{lang === 'es' ? 'Guardar preferencias' : 'Save preferences'}</button>
                 <button type="button" className="aqb-font-btn" onClick={() => setEditingPreferences(false)}>{lang === 'es' ? 'Cancelar' : 'Cancel'}</button>
               </div>
             </form>
