@@ -1,5 +1,9 @@
 'use server'
 
+import { clinicRuntimeMode, clinicWritesPaused } from '@/lib/clinic-runtime-policy'
+import { uniqueVerifiedPatient } from '@/lib/clinic-patient-workflow'
+function guardPatientWrite() { if (clinicRuntimeMode() === 'candidate' || clinicWritesPaused()) throw new Error('CLINIC_READ_ONLY') }
+
 import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 
@@ -9,6 +13,7 @@ import { Resend } from 'resend'
 import {
   createPlanForPatient,
   getClienteById,
+  getClientesByEmail,
   getPlanById,
   updateCliente,
   updatePlan,
@@ -128,6 +133,7 @@ function noShowEmailHtml(nombre: string, lang: 'es' | 'en'): string {
 
 export async function sendNoShowEmail(clienteId: string): Promise<void> {
   await requireCapability('patients:write:any')
+  guardPatientWrite()
   const patient = await getClienteById(clienteId)
   const email  = patient.fields['Email']
   const nombre = String(patient.fields['Nombre Completo'] ?? '')
@@ -146,6 +152,7 @@ export async function sendNoShowEmail(clienteId: string): Promise<void> {
 
 export async function sendReinitiationEmail(clienteId: string): Promise<void> {
   await requireCapability('patients:write:any')
+  guardPatientWrite()
   const patient = await getClienteById(clienteId)
   const email  = patient.fields['Email']
   const nombre = patient.fields['Nombre Completo'] ?? ''
@@ -167,7 +174,10 @@ export async function bindCurrentAccountToPatient(clienteId: string): Promise<{
   patientName: string
 }> {
   const actor = await requireCapability('patients:write:any')
+  guardPatientWrite()
   const patient = await getClienteById(clienteId)
+  const matches = await getClientesByEmail(actor.email)
+  if (patientIsUnavailable(patient) || !uniqueVerifiedPatient(actor.email, actor.emailVerified === true, patient.id, matches)) throw new Error('PATIENT_EMAIL_MISMATCH')
   const client = await clerkClient()
   const user = await client.users.getUser(actor.clerkUserId)
 
@@ -195,6 +205,7 @@ function mmddyyyyToISO(date: string): string | undefined {
 
 export async function updatePaciente(formData: FormData): Promise<void> {
   await requireCapability('patients:write:any')
+  guardPatientWrite()
 
   const clienteId      = (formData.get('clienteId')       as string).trim()
   const firstName      = (formData.get('firstName')       as string).trim()
@@ -236,14 +247,18 @@ export async function updatePaciente(formData: FormData): Promise<void> {
     [CLIENTES_FIELDS.SEXO]:               sexo,
     [CLIENTES_FIELDS.IDIOMA_PREFERIDO]:   idioma,
     [CLIENTES_FIELDS.UNIDAD_DE_PESO]:     unidadDePeso,
-    [CLIENTES_FIELDS.COMO_NOS_CONOCIO]:   comoNosConocio,
     [CLIENTES_FIELDS.META_DEL_CLIENTE]:   metaDelCliente,
-    [CLIENTES_FIELDS.ESTADO_DEL_CLIENTE]: estadoDelCliente,
+    [CLIENTES_FIELDS.ESTADO_DEL_CLIENTE]: estadoDelCliente === 'Inactivo' ? 'Inactive' : estadoDelCliente,
     [CLIENTES_FIELDS.CONDICIONES_ALERGIAS]: condiciones,
     [CLIENTES_FIELDS.DIRECCION]:          direccion,
     [CLIENTES_FIELDS.CIUDAD]:             ciudad,
   }
 
+  if (comoNosConocio) fields[CLIENTES_FIELDS.COMO_NOS_CONOCIO] = comoNosConocio
+  if (!sexo) delete fields[CLIENTES_FIELDS.SEXO]
+  if (!idioma) delete fields[CLIENTES_FIELDS.IDIOMA_PREFERIDO]
+  if (!unidadDePeso) delete fields[CLIENTES_FIELDS.UNIDAD_DE_PESO]
+  if (!estadoDelCliente) delete fields[CLIENTES_FIELDS.ESTADO_DEL_CLIENTE]
   const fechaISO = mmddyyyyToISO(fechaNacimiento)
   if (fechaISO)   fields[CLIENTES_FIELDS.FECHA_NACIMIENTO] = fechaISO
   if (zip)        fields[CLIENTES_FIELDS.ZIP]              = parseInt(zip, 10)
@@ -254,6 +269,11 @@ export async function updatePaciente(formData: FormData): Promise<void> {
 
   const existingPatient = await getClienteById(clienteId)
   if (patientIsUnavailable(existingPatient)) throw new Error('PATIENT_ARCHIVED')
+  if (email !== (existingPatient.fields.Email ?? '').trim().toLowerCase()) {
+    if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (await getClientesByEmail(email)).some(p => p.id !== clienteId))) throw new Error('PATIENT_EMAIL_INVALID_OR_DUPLICATE')
+    const adminEmails = (process.env.ADMIN_EMAILS ?? '').split(',').map(v => v.trim().toLowerCase())
+    if (email && adminEmails.includes(email)) throw new Error('ADMIN_EMAIL_NOT_ALLOWED')
+  }
   const planFields: Record<string, unknown> = {}
   const existingPatientName = existingPatient.fields['Nombre Completo']?.trim()
   if (existingPatientName) planFields[PLAN_AQSLIM_FIELDS.PATIENT_NAME] = existingPatientName

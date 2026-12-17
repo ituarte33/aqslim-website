@@ -1,8 +1,9 @@
 'use server'
 
 import { Resend } from 'resend'
-import { createCliente, CLIENTES_FIELDS } from '@/lib/airtable'
+import { createCliente, getClientesByEmail, CLIENTES_FIELDS } from '@/lib/airtable'
 import { requireCapability } from '@/lib/auth'
+import { clinicRuntimeMode, clinicWritesPaused } from '@/lib/clinic-runtime-policy'
 
 const CUESTIONARIO_URL   = 'https://aqslim.com/cuestionario'
 const SQUARE_BOOKING_URL = 'https://square.site/appointments/buyer/widget/46af1166-2cd2-4127-b94f-531a768d54c9/8PN49DRQ1C6TC'
@@ -124,6 +125,7 @@ function welcomeEmailHtml(nombre: string, lang: 'es' | 'en'): string {
 
 export async function registerPaciente(formData: FormData): Promise<{ id: string; nombre: string }> {
   await requireCapability('patients:write:any')
+  if (clinicRuntimeMode() === 'candidate' || clinicWritesPaused()) throw new Error('CLINIC_READ_ONLY')
 
   const firstName       = (formData.get('firstName')       as string).trim()
   const lastName        = (formData.get('lastName')        as string).trim()
@@ -145,6 +147,7 @@ export async function registerPaciente(formData: FormData): Promise<{ id: string
   const estaturaCm      = ((formData.get('estaturaCm')     as string) ?? '').trim()
   const emailType       = ((formData.get('emailType')      as string) ?? 'bienvenida').trim()
 
+  if (email && ((await getClientesByEmail(email)).length || (process.env.ADMIN_EMAILS ?? '').split(',').map(v => v.trim().toLowerCase()).includes(email))) throw new Error('PATIENT_EMAIL_DUPLICATE')
   const nombre = [firstName, lastName].filter(Boolean).join(' ')
 
   const fields: Record<string, unknown> = {

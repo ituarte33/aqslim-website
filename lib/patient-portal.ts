@@ -39,6 +39,7 @@ export type PatientPortalData = {
   specialInstructions: string | null
   nextReview: string | null
   measurements: PortalMeasurement[]
+  cycleMeasurements?: PortalMeasurement[]
   initialWeight: number | null
   currentWeight: number | null
   totalChange: number | null
@@ -151,12 +152,14 @@ export const getPatientPortalData = cache(async (): Promise<PatientPortalData | 
   const clinicWeights = await getClinicPortalWeights(cliente.id, unit)
   const measurements = [...consultationMeasurements, ...fastMeasurements, ...clinicWeights].sort(compareMeasurements)
 
-  const first = measurements[0] ?? null
-  const latest = measurements.at(-1) ?? null
+  const cycleDate = plan?.fields['Fecha Inicio Tratamiento']
+  const cycleMeasurements = cycleDate && /^\d{4}-\d{2}-\d{2}/.test(cycleDate) ? measurements.filter(m => m.date && m.date.slice(0,10) >= cycleDate.slice(0,10)).sort((a,b) => Date.parse(a.date!) - Date.parse(b.date!)) : measurements
+  const first = cycleMeasurements[0] ?? null
+  const latest = cycleMeasurements.at(-1) ?? null
   const planInitialKg = plan?.fields['Peso Inicio (kg)']
   const planCurrentKg = plan?.fields['Peso Actual (kg)']
-  const initialWeight = first?.weight
-    ?? (typeof planInitialKg === 'number' ? toDisplayWeight(planInitialKg, unit) : null)
+  const initialWeight = cycleDate && typeof planInitialKg === 'number' && planInitialKg > 0 ? toDisplayWeight(planInitialKg, unit) : first?.weight
+    ?? (typeof planInitialKg === 'number' && planInitialKg > 0 ? toDisplayWeight(planInitialKg, unit) : null)
   const currentWeight = latest?.weight
     ?? (typeof planCurrentKg === 'number' ? toDisplayWeight(planCurrentKg, unit) : null)
   const totalChange = initialWeight !== null && currentWeight !== null
@@ -209,6 +212,7 @@ export const getPatientPortalData = cache(async (): Promise<PatientPortalData | 
       ?? latestConsulta?.fields['Próxima Cita']
       ?? null,
     measurements,
+    cycleMeasurements,
     initialWeight,
     currentWeight,
     totalChange,

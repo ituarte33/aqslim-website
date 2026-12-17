@@ -163,6 +163,8 @@ export function NuevaConsultaClient({ user, prefillNombre, prefillEmail }: Props
     }
 
     const formData = new FormData(e.currentTarget)
+    const initialWeight = Number(formData.get('initialMeasuredWeight'))
+    formData.delete('initialMeasuredWeight')
     formData.set('telefono', telefono)
     formData.set('fechaNacimiento', fechaNacimiento)
     formData.set('sexo', sexo)
@@ -184,6 +186,9 @@ export function NuevaConsultaClient({ user, prefillNombre, prefillEmail }: Props
     startTransition(async () => {
       try {
         const result = await registerPaciente(formData)
+        if (Number.isFinite(initialWeight) && initialWeight > 0) {
+          try { sessionStorage.setItem('aqslim:registration-weight:'+result.id, JSON.stringify({weight: initialWeight, unit: unidadDePeso === 'Lbs' ? 'lbs' : 'kg', capturedAt: Date.now()})) } catch { /* enter again at consultation */ }
+        }
         setRegistered(result)
       } catch (err) {
         setError(err instanceof Error ? err.message : (es ? 'Error al registrar.' : 'Error registering.'))
@@ -410,6 +415,11 @@ export function NuevaConsultaClient({ user, prefillNombre, prefillEmail }: Props
             </div>
           </div>
 
+          <div>
+            <label htmlFor="initialMeasuredWeight" style={labelStyle}>{es ? 'Peso inicial medido (opcional)' : 'Measured initial weight (optional)'} ({unidadDePeso})</label>
+            <input id="initialMeasuredWeight" name="initialMeasuredWeight" type="number" min="0.1" step="0.1" style={inputStyle} />
+            <p style={{color:'#9A9590',fontSize:pt.sm}}>{es ? 'Se lleva a la primera consulta en esta pestaña. Se registra en el expediente solamente al guardar la consulta.' : 'Carried into the first visit in this tab. Recorded in the chart only when the visit is saved.'}</p>
+          </div>
           <div>
             <span style={labelStyle}>{es ? '¿Cómo Nos Conoció?' : 'How Did They Find Us?'}</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>

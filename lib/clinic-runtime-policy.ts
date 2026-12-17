@@ -9,7 +9,7 @@ export function clinicRuntimeEnvironment(): ClinicRuntimeEnvironment {
 }
 export function clinicRuntimeMode(environment = clinicRuntimeEnvironment()): 'preview' | 'candidate' | 'production' | null {
   if (isClinicPreviewEnvironment(environment)) return 'preview'
-  if (environment.VERCEL_ENV === 'preview' && [CLINIC_RELEASE_BRANCH, CLINIC_UNIFIED_PREVIEW_BRANCH, CLINIC_UNIFIED_RELEASE_BRANCH].includes(environment.VERCEL_GIT_COMMIT_REF ?? '')) return 'candidate'
+  if (environment.VERCEL_ENV === 'preview' && [CLINIC_RELEASE_BRANCH, CLINIC_UNIFIED_PREVIEW_BRANCH, CLINIC_UNIFIED_RELEASE_BRANCH, 'preview/clinic-registration-cycle-2026-12-16'].includes(environment.VERCEL_GIT_COMMIT_REF ?? '')) return 'candidate'
   if (environment.VERCEL_ENV === 'production' && ['main', CLINIC_RELEASE_BRANCH, CLINIC_UNIFIED_RELEASE_BRANCH].includes(environment.VERCEL_GIT_COMMIT_REF ?? '')
     && environment.MYAQ_CLINIC_ENABLED === 'enabled') return 'production'
   return null

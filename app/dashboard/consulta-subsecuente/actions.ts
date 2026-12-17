@@ -7,7 +7,7 @@ import {
 } from '@/lib/airtable'
 import { requireCapability } from '@/lib/auth'
 import { businessDateTimeToUtc } from '@/lib/business-time'
-import { clinicWritesPaused } from '@/lib/clinic-runtime-policy'
+import { clinicWritesPaused, clinicRuntimeMode } from '@/lib/clinic-runtime-policy'
 import { updateAccessAfterCompletedConsultation } from '@/lib/clinic-access-after-consultation'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 import { getClienteById } from '@/lib/airtable'
@@ -26,7 +26,7 @@ export async function fetchPatientCuestionarios(patientId: string): Promise<Cues
 
 export async function saveConsultaSubsecuente(formData: FormData): Promise<{ id: string; warnings: string[] }> {
   const actor = await requireCapability('consultations:write:any')
-  if (clinicWritesPaused()) throw new Error('CLINIC_WRITES_PAUSED')
+  if (clinicRuntimeMode() === 'candidate' || clinicWritesPaused()) throw new Error('CLINIC_WRITES_PAUSED')
 
   const clienteRecordId = (formData.get('clienteRecordId') as string).trim()
   const patient = await getClienteById(clienteRecordId)
@@ -61,6 +61,8 @@ export async function saveConsultaSubsecuente(formData: FormData): Promise<{ id:
   if (responsableReactivacion) fields['Responsable de Reactivación'] = responsableReactivacion
 
   const peso             = num('pesoKg')
+  if ((tipoConsulta === 'Cliente Nuevo' || tipoConsulta === 'Cliente Re-Inicio') && (peso === undefined || !Number.isFinite(peso) || peso <= 0)) throw new Error('INITIAL_MEASURED_WEIGHT_REQUIRED')
+  if (peso !== undefined && (!Number.isFinite(peso) || peso <= 0)) throw new Error('INVALID_WEIGHT')
   const grasaCorporal    = num('grasaCorporal')
   const cintura          = num('cintura')
   const cadera           = num('cadera')

@@ -588,6 +588,21 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
   // Today in YYYY-MM-DD local
   const todayISO = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD
 
+  useEffect(() => {
+    setPesoValue('')
+    setTipoConsulta(null)
+    setConsultaFee('')
+    if (!patient?.id) return
+    try {
+      const key = 'aqslim:registration-weight:' + patient.id
+      const raw = sessionStorage.getItem(key)
+      if (!raw) return
+      const pending = JSON.parse(raw)
+      if (Date.now() - pending.capturedAt > 2 * 60 * 60 * 1000 || !Number.isFinite(pending.weight) || pending.weight <= 0 || !['kg','lbs'].includes(pending.unit)) { sessionStorage.removeItem(key); return }
+      setPesoValue(String(pending.weight)); setPesoUnit(pending.unit); setTipoConsulta('Cliente Nuevo'); setConsultaFee('40')
+    } catch { /* manual entry remains available */ }
+  }, [patient?.id])
+
   function handleSelectPatient(clienteId: string) {
     const p = allPatients.find(p => p.id === clienteId) ?? null
     setSelectedPatient(p)
@@ -618,6 +633,8 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
     const pesoKgVal = pesoValue !== '' && !isNaN(parseFloat(pesoValue))
       ? (pesoUnit === 'lbs' ? parseFloat(pesoValue) * 0.453592 : parseFloat(pesoValue))
       : null
+    if ((tipoConsulta === 'Cliente Nuevo' || tipoConsulta === 'Cliente Re-Inicio') && (pesoKgVal === null || !Number.isFinite(pesoKgVal) || pesoKgVal <= 0)) { setError(es ? 'Registra el peso inicial medido de esta consulta.' : 'Enter the measured starting weight for this visit.'); return }
+    if (pesoKgVal !== null && (!Number.isFinite(pesoKgVal) || pesoKgVal <= 0)) { setError(es ? 'El peso debe ser mayor que cero.' : 'Weight must be positive.'); return }
     if (pesoKgVal !== null) formData.set('pesoKg', String(pesoKgVal))
     else formData.delete('pesoKg')
     formData.set('clienteRecordId', patient.id)
@@ -649,6 +666,7 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
     startTransition(async () => {
       try {
         const result = await saveConsultaSubsecuente(formData)
+        try { sessionStorage.removeItem('aqslim:registration-weight:' + patient.id) } catch { /* cleared on expiry */ }
         setSaved(result)
       } catch (err) {
         setError(err instanceof Error ? err.message : (es ? 'Error al guardar.' : 'Error saving.'))
@@ -858,7 +876,7 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
           <div className={styles.twoColumns}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <span style={{ ...labelStyle, display: 'inline', marginBottom: 0 }}>{es ? 'Peso' : 'Weight'}</span>
+                <span style={{ ...labelStyle, display: 'inline', marginBottom: 0 }}>{tipoConsulta === 'Cliente Nuevo' || tipoConsulta === 'Cliente Re-Inicio' ? (es ? 'Peso inicial medido' : 'Measured starting weight') : (es ? 'Peso' : 'Weight')}</span>
                 <div style={{ display: 'flex', gap: 4 }}>
                   {(['kg', 'lbs'] as const).map(unit => (
                     <button

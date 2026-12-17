@@ -1,4 +1,5 @@
 import 'server-only'
+import { uniqueVerifiedPatient } from './clinic-patient-workflow'
 import { patientIsUnavailable, patientPortalPaused } from './clinic-patient-administration-policy'
 
 import { cache } from 'react'
@@ -77,6 +78,14 @@ export const getActor = cache(async (): Promise<AuthenticatedActor | null> => {
   let boundPatientId = typeof metadataPatientId === 'string' && metadataPatientId.trim()
     ? metadataPatientId.trim()
     : null
+
+  // An administrator's Clinic session must never impersonate another patient.
+  if (role === 'admin' && boundPatientId) {
+    try {
+      const matches = await getClientesByEmail(email)
+      if (!uniqueVerifiedPatient(email, true, boundPatientId, matches) || patientIsUnavailable(matches[0])) boundPatientId = null
+    } catch { boundPatientId = null }
+  }
 
   const founderCanaryIdentity = isP5FounderCanaryIdentity({
     email,

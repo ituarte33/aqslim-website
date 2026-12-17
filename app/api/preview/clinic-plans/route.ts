@@ -1,3 +1,4 @@
+import { clinicalCycleBaseline } from '@/lib/clinic-patient-workflow'
 import { planBelongsToPatient } from '@/lib/patient-portal-policy'
 import { patientIsUnavailable } from '@/lib/clinic-patient-administration-policy'
 import { revalidatePath } from 'next/cache'
@@ -12,6 +13,7 @@ import {
   createPlanForPatient,
   getClienteById,
   getClientes,
+  getConsultasForPatient,
   getPlanById,
   updatePlan,
 } from '@/lib/airtable'
@@ -243,10 +245,11 @@ export async function GET(request: NextRequest) {
     })
     const livePlanIds = patient.fields['Plan AQSLIM']
     const livePlanId = Array.isArray(livePlanIds) && livePlanIds[0] ? String(livePlanIds[0]) : null
-    const [response, livePlan, latestWeight] = await Promise.all([
+    const [response, livePlan, latestWeight, consultations] = await Promise.all([
       fetch(`${baseUrl()}?${params}`, { headers: headers(), cache: 'no-store' }),
       livePlanId ? getPlanById(livePlanId).then(plan => planBelongsToPatient(plan, patient.id, livePlanId) ? mapLivePlan(plan) : null).catch(() => null) : Promise.resolve(null),
       getLatestWeightSuggestion(patient.id),
+      getConsultasForPatient(patient),
     ])
     if (!response.ok) return NextResponse.json({ ok: false, error: 'draft_load_failed' }, { status: 500 })
     const data = await response.json()
@@ -259,6 +262,7 @@ export async function GET(request: NextRequest) {
       draft: draftRecord && draftInScope(draftRecord, patient.id) ? mapDraft(draftRecord) : null,
       livePlan,
       latestWeight,
+      cycleBaseline: clinicalCycleBaseline(consultations, patient.id, patient.fields['Peso Meta'], patient.fields['Unidad de Peso']),
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'FORBIDDEN'

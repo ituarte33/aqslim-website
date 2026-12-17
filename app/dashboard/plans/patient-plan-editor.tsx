@@ -34,7 +34,20 @@ export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = fals
         if (!data.ok || data.patient?.id !== patientId) throw new Error()
         setServerReadOnly(data.readOnly !== false)
         setLive(data.livePlan)
-        setDraft({ ...empty, ...(data.draft?.status !== 'Published' ? data.livePlan : {}), ...(data.draft ?? data.livePlan ?? {}) })
+        const loaded = { ...empty, ...(data.draft?.status !== 'Published' ? data.livePlan : {}), ...(data.draft ?? data.livePlan ?? {}) }
+        const baseline = data.cycleBaseline
+        if ((!data.draft || data.draft.status === 'Published') && baseline && (!loaded.startingWeightKg || (baseline.restart && baseline.date > (loaded.treatmentStart || '')))) {
+          const newCycle = !loaded.treatmentStart || baseline.date > loaded.treatmentStart
+          if (newCycle || !loaded.startingWeightKg) {
+            loaded.startingWeightKg = baseline.startingWeightKg
+            loaded.currentWeightKg = baseline.currentWeightKg
+            loaded.goalWeightKg = baseline.goalWeightKg ?? loaded.goalWeightKg
+            if (newCycle) { loaded.treatmentStart = baseline.date; loaded.phaseStart = baseline.date; loaded.phaseWeek = 1 }
+            loaded.status = 'Draft'
+            setMessage(baseline.startingWeightKg ? 'Peso inicial tomado de la consulta registrada. Revisa el borrador antes de publicar.' : 'Falta el peso medido de la consulta inicial o de Re-Inicio. No se utilizará un peso anterior.')
+          }
+        }
+        setDraft(loaded)
         setLoading(false)
       }).catch(() => { if (!controller.signal.aborted) { setMessage('No se pudo cargar el plan. Recarga antes de hacer cambios.'); setLoading(true) } })
     return () => controller.abort()
@@ -98,7 +111,7 @@ export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = fals
         <label>Modalidad<select value={draft.kenkhoTier ?? 'Clinic'} onChange={event => change('kenkhoTier', event.target.value)}><option value="Clinic">Atención en clínica</option>{['Start','Plus','Elite'].map(tier => <option key={tier}>{tier}</option>)}</select></label>
       </div>
       <label>Indicaciones que verá el cliente<textarea rows={4} value={draft.specialInstructions ?? ''} onChange={event => change('specialInstructions', event.target.value)} /></label>
-      <details><summary>Pesos y ajustes del plan</summary><label>Unidad de peso<select value={weightUnit} onChange={event => setWeightUnit(event.target.value as 'lb' | 'kg')}><option value="lb">Libras (lb)</option><option value="kg">Kilogramos (kg)</option></select></label><div className={styles.grid}>
+      <details open><summary>Pesos y ajustes del plan</summary><label>Unidad de peso<select value={weightUnit} onChange={event => setWeightUnit(event.target.value as 'lb' | 'kg')}><option value="lb">Libras (lb)</option><option value="kg">Kilogramos (kg)</option></select></label><div className={styles.grid}>
         {field('Peso inicial (kg)', 'startingWeightKg', 'number')}{field('Peso actual (kg)', 'currentWeightKg', 'number')}{field('Peso meta (kg)', 'goalWeightKg', 'number')}
         {field('Días entre consultas', 'visitCadenceDays', 'number')}{field('Calorías al día · opcional', 'calorieTarget', 'number')}{field('Dieta / plan', 'dietName')}
       </div></details>

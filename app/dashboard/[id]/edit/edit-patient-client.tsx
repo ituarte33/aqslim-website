@@ -11,6 +11,7 @@ import { bindCurrentAccountToPatient, updatePaciente, sendReinitiationEmail } fr
 type Props = {
   patient: Cliente
   plan: PlanAqslim | null
+  canBindOwnAccount: boolean
 }
 
 const inputStyle: React.CSSProperties = {
@@ -74,7 +75,7 @@ function formatDate(raw: string) {
   return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
 }
 
-export function EditPatientClient({ patient, plan }: Props) {
+export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -163,8 +164,6 @@ export function EditPatientClient({ patient, plan }: Props) {
     e.preventDefault()
     setError(null)
 
-    if (!sexo)   { setError('Por favor selecciona el sexo.'); return }
-    if (!idioma) { setError('Por favor selecciona el idioma preferido.'); return }
     if (fechaNacimiento && fechaNacimiento.length > 0 && fechaNacimiento.length < 10) {
       setError('La fecha de nacimiento debe estar completa (mm/dd/aaaa).')
       return
@@ -175,8 +174,8 @@ export function EditPatientClient({ patient, plan }: Props) {
     formData.set('clienteId',       patient.id)
     formData.set('telefono',        telefono)
     formData.set('fechaNacimiento', fechaNacimiento)
-    formData.set('sexo',            sexo)
-    formData.set('idioma',          idioma)
+    formData.set('sexo',            sexo ?? '')
+    formData.set('idioma',          idioma ?? '')
     formData.set('unidadDePeso',    unidadDePeso)
     formData.set('comoNosConocio',  comoNosConocio ?? '')
     formData.set('canalPublicidad', canalPublicidad)
@@ -196,7 +195,7 @@ export function EditPatientClient({ patient, plan }: Props) {
         setSaved(true)
         setTimeout(() => router.push(`/dashboard/${patient.id}`), 1200)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Error al guardar.')
+        setError('No fue posible guardar. Revisa los datos y que el correo no pertenezca a otro expediente. En Preview no se permiten cambios.')
       }
     })
   }
@@ -345,12 +344,13 @@ export function EditPatientClient({ patient, plan }: Props) {
               <label htmlFor="estadoDelCliente" style={labelStyle}>Estado del Cliente</label>
               <select
                 id="estadoDelCliente" name="estadoDelCliente"
-                defaultValue={f['Estado del Cliente'] ?? 'Activo'}
+                defaultValue={f['Estado del Cliente'] === 'Inactivo' ? 'Inactive' : f['Estado del Cliente'] ?? 'Activo'}
                 style={{ ...inputStyle, cursor: 'pointer' }}
               >
                 <option value="Activo">Activo</option>
                 <option value="Prospecto">Prospecto</option>
-                <option value="Inactivo">Inactivo</option>
+                <option value="Nuevo">Nuevo</option>
+                <option value="Inactive">Inactivo</option>
               </select>
             </div>
           </div>
@@ -559,14 +559,13 @@ export function EditPatientClient({ patient, plan }: Props) {
             Acceso MY AQSLIM
           </p>
           <h2 style={{ fontFamily: pt.serif, fontSize: pt.lg, fontWeight: 400, marginBottom: 8 }}>
-            Vincular mi cuenta a este expediente
+            Cuenta del paciente
           </h2>
           <p style={{ fontSize: pt.sm, color: '#9A9590', marginBottom: 20, lineHeight: 1.6 }}>
-            MY AQSLIM abrirá únicamente el expediente de {f['Nombre Completo'] ?? 'este paciente'} para tu cuenta actual.
-            Esto no cambia el correo del paciente ni combina historiales.
+            El paciente debe iniciar sesión en My AQSLIM con su propio correo verificado: {f.Email || 'sin correo guardado'}. Si falta, actualízalo en Información personal. Nunca vincules tu cuenta administrativa a otro expediente.
           </p>
 
-          {bindingStatus === 'bound' ? (
+          {canBindOwnAccount ? (bindingStatus === 'bound' ? (
             <div style={{
               padding: '14px 16px',
               background: 'rgba(111,191,111,0.08)',
@@ -629,10 +628,10 @@ export function EditPatientClient({ patient, plan }: Props) {
                   cursor: bindingPending ? 'wait' : 'pointer',
                 }}
               >
-                {bindingPending ? 'Vinculando…' : 'Vincular mi cuenta'}
+                {bindingPending ? 'Vinculando…' : 'Vincular únicamente mi propio expediente'}
               </button>
             </>
-          )}
+          )) : <p style={{ color: '#9A9590', fontSize: pt.sm }}>La vinculación automática requiere un correo único y verificado del paciente.</p>}
         </section>
 
         {/* Re-initiation email */}

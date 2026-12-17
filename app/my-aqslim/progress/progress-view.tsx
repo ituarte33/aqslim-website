@@ -48,8 +48,8 @@ type ProgressViewProps = {
 export function ProgressView({ data, demo = false, demoProfileId }: ProgressViewProps) {
   const [language] = usePortalLanguage(data.language, data.clienteId)
   const es = language === 'es'
-  const first = data.measurements[0] ?? null
-  const latest = data.measurements.at(-1) ?? null
+  const first = (data.cycleMeasurements ?? data.measurements)[0] ?? null
+  const latest = (data.cycleMeasurements ?? data.measurements).at(-1) ?? null
   const change = data.totalChange === null
     ? '—'
     : `${data.totalChange > 0 ? '+' : '−'}${Math.abs(Math.round(data.totalChange * 10) / 10)} ${data.unit}`
@@ -95,7 +95,7 @@ export function ProgressView({ data, demo = false, demoProfileId }: ProgressView
           <h2>{es ? 'Tendencia de peso' : 'Weight trend'}</h2>
           <span>{es ? 'Últimas mediciones' : 'Latest measurements'}</span>
         </div>
-        <ProgressChart measurements={data.measurements} language={language} unit={data.unit} />
+        <ProgressChart measurements={data.cycleMeasurements ?? data.measurements} language={language} unit={data.unit} />
         <p className={styles.encouragement}>
           <span aria-hidden="true">↓</span>
           {data.totalChange !== null && data.totalChange <= 0
