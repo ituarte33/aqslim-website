@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { DashboardShell } from '../dashboard-shell'
+import { useClinicWriteStatus } from '../clinic-write-status'
 import { registerPaciente } from './actions'
 import { pt } from '@/lib/portal-type'
 
@@ -55,6 +56,7 @@ function SectionDivider({ label }: { label: string }) {
 export function NuevaConsultaClient({ user, prefillNombre, prefillEmail }: Props) {
   const [lang, setLang] = useState<'es' | 'en'>('es')
   const es = lang === 'es'
+  const {readOnly} = useClinicWriteStatus()
 
   const [registered, setRegistered] = useState<{ id: string; nombre: string } | null>(null)
   const [error, setError]           = useState<string | null>(null)
@@ -143,6 +145,7 @@ export function NuevaConsultaClient({ user, prefillNombre, prefillEmail }: Props
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (readOnly) { setError(es ? 'Modo de solo lectura: no se registrará este paciente.' : 'Read-only mode: no patient will be registered.'); return }
     setError(null)
 
     if (!sexo) {
@@ -191,7 +194,7 @@ export function NuevaConsultaClient({ user, prefillNombre, prefillEmail }: Props
         }
         setRegistered(result)
       } catch (err) {
-        setError(err instanceof Error ? err.message : (es ? 'Error al registrar.' : 'Error registering.'))
+        setError(es ? 'No se pudo confirmar el registro. Revisa si el paciente ya existe antes de reintentar.' : 'Registration could not be confirmed. Check the patient list before retrying.')
       }
     })
   }
@@ -509,17 +512,17 @@ export function NuevaConsultaClient({ user, prefillNombre, prefillEmail }: Props
 
           <button
             type="submit"
-            disabled={isPending}
+            disabled={isPending || readOnly}
             style={{
-              background: isPending ? 'rgba(201,168,76,0.4)' : '#C9A84C',
+              background: isPending || readOnly ? 'rgba(201,168,76,0.4)' : '#C9A84C',
               color: '#0A0A0A', border: 'none',
               padding: '14px 32px', fontSize: pt.sm,
               letterSpacing: '0.14em', textTransform: 'uppercase',
-              fontFamily: pt.sans, cursor: isPending ? 'not-allowed' : 'pointer',
+              fontFamily: pt.sans, cursor: isPending || readOnly ? 'not-allowed' : 'pointer',
               fontWeight: 500, alignSelf: 'flex-start', marginTop: 8,
             }}
           >
-            {isPending
+            {readOnly ? (es ? 'Registro deshabilitado' : 'Registration disabled') : isPending
               ? (es ? 'Registrando...' : 'Registering...')
               : (es ? 'Registrar Paciente' : 'Register Patient')}
           </button>

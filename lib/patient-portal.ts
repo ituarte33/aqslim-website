@@ -1,4 +1,5 @@
 import 'server-only'
+import { selectCycleMeasurements } from './clinic-plan-cycle'
 
 import { cache } from 'react'
 import {
@@ -153,7 +154,7 @@ export const getPatientPortalData = cache(async (): Promise<PatientPortalData | 
   const measurements = [...consultationMeasurements, ...fastMeasurements, ...clinicWeights].sort(compareMeasurements)
 
   const cycleDate = plan?.fields['Fecha Inicio Tratamiento']
-  const cycleMeasurements = cycleDate && /^\d{4}-\d{2}-\d{2}/.test(cycleDate) ? measurements.filter(m => m.date && m.date.slice(0,10) >= cycleDate.slice(0,10)).sort((a,b) => Date.parse(a.date!) - Date.parse(b.date!)) : measurements
+  const cycleMeasurements = selectCycleMeasurements(measurements, cycleDate)
   const first = cycleMeasurements[0] ?? null
   const latest = cycleMeasurements.at(-1) ?? null
   const planInitialKg = plan?.fields['Peso Inicio (kg)']
@@ -171,11 +172,10 @@ export const getPatientPortalData = cache(async (): Promise<PatientPortalData | 
 
   const clientGoal = cliente.fields['Peso Meta']
   const planGoalKg = plan?.fields['Peso Meta (kg)']
-  const goalWeight = typeof clientGoal === 'number'
-    ? clientGoal
-    : typeof planGoalKg === 'number'
-      ? toDisplayWeight(planGoalKg, unit)
-      : null
+  // The published plan is authoritative; the profile goal is a fallback for patients without one.
+  const goalWeight = typeof planGoalKg === 'number' && Number.isFinite(planGoalKg) && planGoalKg > 0
+    ? toDisplayWeight(planGoalKg, unit)
+    : typeof clientGoal === 'number' && Number.isFinite(clientGoal) && clientGoal > 0 ? clientGoal : null
   const goalProgress = initialWeight !== null && currentWeight !== null && goalWeight !== null && initialWeight !== goalWeight
     ? Math.max(0, Math.min(100, ((initialWeight - currentWeight) / (initialWeight - goalWeight)) * 100))
     : null

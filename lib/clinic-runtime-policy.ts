@@ -54,3 +54,8 @@ export function clinicRecordFilter(patientId: string, keyField: 'Note Key' | 'Co
   return `AND({Patient Record ID} = "${patientId}", ${scope})`
 }
 
+
+// The exercise is available only on the exact read-only candidate branch; never in production.
+export function isMariaPlanLabEnabled(environment = clinicRuntimeEnvironment()) {
+  return environment.VERCEL_ENV === 'preview' && environment.VERCEL_GIT_COMMIT_REF === 'preview/clinic-registration-cycle-2026-12-16' && clinicRuntimeMode(environment) === 'candidate'
+}

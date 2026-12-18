@@ -3,6 +3,7 @@
 import { useState, useTransition, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { DashboardShell } from '../dashboard-shell'
+import { useClinicWriteStatus } from '../clinic-write-status'
 import { saveConsultaSubsecuente, fetchPatientConsultations, fetchPatientCuestionarios } from './actions'
 import { sendReinitiationEmail } from '@/app/dashboard/[id]/edit/actions'
 import type { Cliente, Consulta, CuestionarioSintoma, Suplemento } from '@/lib/airtable'
@@ -521,6 +522,7 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
   const [lang, setLang] = useState<'es' | 'en'>('es')
   const es = lang === 'es'
   const router = useRouter()
+  const {readOnly} = useClinicWriteStatus()
 
   // When no patient is pre-selected, admin picks one from the list
   const [selectedPatient, setSelectedPatient] = useState<Cliente | null>(initialPatient)
@@ -623,6 +625,7 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (readOnly) { setError(es ? 'Modo de solo lectura: no se guardará esta consulta.' : 'Read-only mode: this consultation will not be saved.'); return }
     if (submitInProgress.current) return
     if (!patient) { setError(es ? 'Selecciona un paciente.' : 'Select a patient.'); return }
     if (!tipoConsulta) { setError(es ? 'Selecciona el tipo de consulta.' : 'Select the consultation type.'); return }
@@ -669,7 +672,7 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
         try { sessionStorage.removeItem('aqslim:registration-weight:' + patient.id) } catch { /* cleared on expiry */ }
         setSaved(result)
       } catch (err) {
-        setError(err instanceof Error ? err.message : (es ? 'Error al guardar.' : 'Error saving.'))
+        setError(es ? 'No se pudo confirmar el guardado. Revisa el expediente antes de volver a intentarlo.' : 'Saving could not be confirmed. Review the record before retrying.')
       } finally {
         submitInProgress.current = false
       }
@@ -1161,7 +1164,8 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
           <div>
             <button
               type="button"
-              onClick={() => setShowBooking(v => !v)}
+              disabled={readOnly}
+              onClick={() => { if (!readOnly) setShowBooking(v => !v) }}
               style={{
                 background: showBooking ? 'rgba(201,168,76,0.1)' : 'none',
                 color: '#C9A84C',
@@ -1180,7 +1184,7 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
                 : (es ? '+ Agendar en Square' : '+ Book in Square')}
             </button>
 
-            {showBooking && patient && (
+            {showBooking && patient && !readOnly && (
               <div style={{ marginTop: 16, border: '1px solid rgba(201,168,76,0.15)', padding: '20px 24px' }}>
                 <BookingWidget
                   clienteId={patient.id}
@@ -1237,9 +1241,9 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
 
             <button
               type="button"
-              disabled={emailPending || emailStatus === 'sent'}
+              disabled={readOnly || emailPending || emailStatus === 'sent'}
               onClick={() => {
-                if (!patient) return
+                if (!patient || readOnly) return
                 setEmailStatus('idle')
                 setEmailError(null)
                 startEmailTransition(async () => {
@@ -1278,16 +1282,16 @@ export function ConsultaSubsecuenteClient({ user, patient: initialPatient, allPa
           <div className={styles.actions}>
             <span className={styles.total}>{es ? 'Total de esta consulta' : 'Consultation total'}: <strong>${montoCobradoTotal.toFixed(2)}</strong></span>
             <button
-              type="submit" disabled={isPending}
+              type="submit" disabled={isPending || readOnly}
               style={{
-                background: isPending ? 'rgba(201,168,76,0.4)' : '#C9A84C',
+                background: isPending || readOnly ? 'rgba(201,168,76,0.4)' : '#C9A84C',
                 color: '#0A0A0A', border: 'none',
                 padding: '14px 32px', fontSize: pt.sm,
                 letterSpacing: '0.14em', textTransform: 'uppercase',
-                fontFamily: pt.sans, cursor: isPending ? 'not-allowed' : 'pointer', fontWeight: 500,
+                fontFamily: pt.sans, cursor: isPending || readOnly ? 'not-allowed' : 'pointer', fontWeight: 500,
               }}
             >
-              {isPending
+              {readOnly ? (es ? 'Guardado deshabilitado' : 'Saving disabled') : isPending
                 ? (es ? 'Guardando...' : 'Saving...')
                 : (es ? 'Guardar Consulta' : 'Save Consultation')}
             </button>

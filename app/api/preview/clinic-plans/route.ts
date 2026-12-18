@@ -18,6 +18,7 @@ import {
   updatePlan,
 } from '@/lib/airtable'
 import { isClinicRuntimeOperatorIdentity, isClinicRuntimeEnvironment, clinicRuntimeMode, clinicWritesPaused } from '@/lib/clinic-runtime-policy'
+import { clinicPublicationProblem } from '@/lib/clinic-plan-publication'
 import { getClinicPlanReadiness } from '@/lib/clinic-plan-readiness'
 import { normalizeClinicIsoDate } from '@/lib/clinic-date'
 import { clinicWeightInKg, type ClinicWeightUnit } from '@/lib/clinic-weight-entry'
@@ -435,21 +436,8 @@ export async function PUT(request: NextRequest) {
 
     const draft = mapDraft(draftRecord)
     if (patientIsUnavailable(patient)) return NextResponse.json({ ok: false, error: 'patient_unavailable' }, { status: 409 })
-    if ((body.expectedDraftId !== undefined && body.expectedDraftId !== draft.id)
-      || (body.expectedDraftUpdatedAt !== undefined && body.expectedDraftUpdatedAt !== draft.updatedAt)) {
-      return NextResponse.json({ ok: false, error: 'draft_changed_since_review' }, { status: 409 })
-    }
-    if (draft.status !== 'Ready for Review') {
-      return NextResponse.json({ ok: false, error: 'plan_not_ready_for_publication' }, { status: 409 })
-    }
-    const readiness = getClinicPlanReadiness(draft)
-    if (!readiness.ready) {
-      return NextResponse.json({
-        ok: false,
-        error: 'plan_not_ready',
-        missing: readiness.checks.filter(check => !check.passed).map(check => check.key),
-      }, { status: 400 })
-    }
+    const publicationProblem = clinicPublicationProblem(draft, body)
+    if (publicationProblem) return NextResponse.json({ok:false,error:publicationProblem.error,missing:publicationProblem.missing}, {status:publicationProblem.status})
 
     const patientName = String(patient.fields['Nombre Completo'] ?? 'Paciente')
     const linkedPlanIds = patient.fields['Plan AQSLIM']

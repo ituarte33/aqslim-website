@@ -1,15 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { getClinicPlanReadiness, type ClinicPlanReadinessData } from '@/lib/clinic-plan-readiness'
+import { getClinicPlanReadiness } from '@/lib/clinic-plan-readiness'
+import { initializeClinicPlanDraft, emptyClinicEditorPlan as empty, type ClinicEditorPlan as Plan } from '@/lib/clinic-plan-cycle'
+import type { MariaPlanSimulation } from '@/lib/clinic-maria-simulation'
 import { ClinicPlanMaterialsPanel } from '@/app/clinic-preview/clinic-plan-materials-panel'
 import styles from './plans.module.css'
 
-type Plan = ClinicPlanReadinessData & { id?: string; updatedAt?: string; status?: string }
-const empty: Plan = { planLabel: '', dietName: '', phase: 'Sin fase', phaseWeek: 1, treatmentStart: '', phaseStart: '', specialInstructions: '', kenkhoTier: 'Clinic', visitCadenceDays: 7, calorieTarget: null, startingWeightKg: null, currentWeightKg: null, goalWeightKg: null }
 const phases = ['Jing', 'Qi', 'Xue', 'Yang Sheng']
 
-export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = false }: { patientId: string; readOnly?: boolean }) {
+export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = false, simulation, onSimulationPublished }: { patientId: string; readOnly?: boolean; simulation?: MariaPlanSimulation; onSimulationPublished?: () => void }) {
   const [serverReadOnly, setServerReadOnly] = useState(true)
   const readOnly = archivedReadOnly || serverReadOnly
   const [draft, setDraft] = useState<Plan>(empty)
@@ -27,31 +27,19 @@ export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = fals
   useEffect(() => {
     const controller = new AbortController()
     setServerReadOnly(true); setLoading(true); setMessage(''); setReview(null); setConfirmed(false); setLive(null); setDraft(empty)
-    fetch(`/api/preview/clinic-plans?patientId=${encodeURIComponent(patientId)}`, { cache: 'no-store', signal: controller.signal })
-      .then(async response => { if (!response.ok) throw new Error(); return response.json() })
+    const load = simulation ? Promise.resolve().then(()=>simulation.read(patientId)) : fetch(`/api/preview/clinic-plans?patientId=${encodeURIComponent(patientId)}`, { cache: 'no-store', signal: controller.signal }).then(async response => { if (!response.ok) throw new Error(); return response.json() })
+    load
       .then(data => {
         if (controller.signal.aborted) return
         if (!data.ok || data.patient?.id !== patientId) throw new Error()
         setServerReadOnly(data.readOnly !== false)
         setLive(data.livePlan)
-        const loaded = { ...empty, ...(data.draft?.status !== 'Published' ? data.livePlan : {}), ...(data.draft ?? data.livePlan ?? {}) }
-        const baseline = data.cycleBaseline
-        if ((!data.draft || data.draft.status === 'Published') && baseline && (!loaded.startingWeightKg || (baseline.restart && baseline.date > (loaded.treatmentStart || '')))) {
-          const newCycle = !loaded.treatmentStart || baseline.date > loaded.treatmentStart
-          if (newCycle || !loaded.startingWeightKg) {
-            loaded.startingWeightKg = baseline.startingWeightKg
-            loaded.currentWeightKg = baseline.currentWeightKg
-            loaded.goalWeightKg = baseline.goalWeightKg ?? loaded.goalWeightKg
-            if (newCycle) { loaded.treatmentStart = baseline.date; loaded.phaseStart = baseline.date; loaded.phaseWeek = 1 }
-            loaded.status = 'Draft'
-            setMessage(baseline.startingWeightKg ? 'Peso inicial tomado de la consulta registrada. Revisa el borrador antes de publicar.' : 'Falta el peso medido de la consulta inicial o de Re-Inicio. No se utilizará un peso anterior.')
-          }
-        }
-        setDraft(loaded)
+        const initialized = initializeClinicPlanDraft(data)
+        setDraft(initialized.draft); setMessage(initialized.message)
         setLoading(false)
       }).catch(() => { if (!controller.signal.aborted) { setMessage('No se pudo cargar el plan. Recarga antes de hacer cambios.'); setLoading(true) } })
     return () => controller.abort()
-  }, [patientId])
+  }, [patientId, simulation])
 
   function change(key: keyof Plan, value: unknown) {
     setDraft(previous => ({ ...previous, [key]: value })); setReview(null); setConfirmed(false); setMessage('')
@@ -62,9 +50,8 @@ export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = fals
     working.current = true; setBusy(true); setMessage('')
     const id = patientId
     try {
-      const response = await fetch('/api/preview/clinic-plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, patientId: id, status: prepare ? 'Ready for Review' : 'Draft' }) })
-      const data = await response.json()
-      if (!response.ok || !data.ok || !data.draft?.id) throw new Error()
+      const data = simulation ? simulation.save(id,draft,prepare) : await fetch('/api/preview/clinic-plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, patientId: id, status: prepare ? 'Ready for Review' : 'Draft' }) }).then(async response=>{if(!response.ok)throw new Error();return response.json()})
+      if (!data.ok || !data.draft?.id) throw new Error()
       if (currentPatient.current !== id) return
       setDraft(data.draft); setReview(prepare ? data.draft : null); setConfirmed(false)
       setMessage(prepare ? 'Revisa este resumen. El paciente todavía ve su plan anterior.' : 'Borrador guardado. El paciente todavía no ve estos cambios.')
@@ -76,12 +63,12 @@ export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = fals
     working.current = true; setBusy(true); setMessage('')
     const id = patientId
     try {
-      const response = await fetch('/api/preview/clinic-plans', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ patientId: id, confirmation: 'PUBLICAR PLAN PREVIEW', expectedDraftId: review.id, expectedDraftUpdatedAt: review.updatedAt }) })
-      const data = await response.json()
-      if (!response.ok || !data.ok || !data.livePlan?.id) throw new Error()
+      const data = simulation ? simulation.publish(id,review,'PUBLICAR PLAN PREVIEW') : await fetch('/api/preview/clinic-plans', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ patientId: id, confirmation: 'PUBLICAR PLAN PREVIEW', expectedDraftId: review.id, expectedDraftUpdatedAt: review.updatedAt }) }).then(async response=>{if(!response.ok)throw new Error();return response.json()})
+      if (!data.ok || !data.livePlan?.id) throw new Error()
       if (currentPatient.current !== id) return
       setLive(data.livePlan); setDraft({ ...review, status: 'Published' }); setReview(null); setConfirmed(false); setMaterialsVersion(value => value + 1)
-      setMessage(data.auditVerified === false ? 'Plan publicado y verificado. Su auditoría requiere revisión; no vuelvas a publicarlo.' : 'Plan publicado y verificado. My AQSLIM mostrará este plan y su guía de fase al cliente con cuenta vinculada y acceso vigente. El anterior permanece en el historial.')
+      if(simulation) onSimulationPublished?.()
+      setMessage(simulation ? 'Publicación simulada confirmada. Revisa la vista ficticia de My AQSLIM. No se ha guardado nada en Airtable.' : data.auditVerified === false ? 'Plan publicado y verificado. Su auditoría requiere revisión; no vuelvas a publicarlo.' : 'Plan publicado y verificado. My AQSLIM mostrará este plan y su guía de fase al cliente con cuenta vinculada y acceso vigente. El anterior permanece en el historial.')
     } catch { if (currentPatient.current === id) { setReview(null); setConfirmed(false); setMessage('No se pudo confirmar la publicación. Recarga y revisa el plan vigente antes de repetir: pudo haberse guardado.') } }
     finally { working.current = false; setBusy(false) }
   }
@@ -96,8 +83,8 @@ export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = fals
     }} /></label>
   }
   return <section className={styles.editor} aria-label="Plan y guía de alimentación" onKeyDown={event => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault() }}>
-    <h2>Plan y guía de alimentación</h2>
-    {live && <p className={styles.current}>Plan vigente: <strong>{live.planLabel || live.dietName}</strong> · {live.phase || 'Sin fase'} · semana {live.phaseWeek ?? '—'}</p>}
+    <h2>{simulation ? 'Plan y guía de alimentación · SIMULACIÓN' : 'Plan y guía de alimentación'}</h2>
+    {live && <p className={styles.current}>{simulation?'Plan vigente simulado:':'Plan vigente:'} <strong>{live.planLabel || live.dietName}</strong> · {live.phase || 'Sin fase'} · semana {live.phaseWeek ?? '—'}</p>}
     <p>Selecciona la fase y revisa las indicaciones. Guardar un borrador no cambia lo que ve el cliente; publicar sí.</p>
     {loading && !message && <p role="status">Cargando el plan del paciente…</p>}
     {!loading && readOnly && <p role="status">{archivedReadOnly ? 'Expediente de sólo lectura. Reactívalo antes de cambiar su plan.' : 'Vista de sólo lectura. No se guardarán ni publicarán cambios desde este entorno.'}</p>}
@@ -120,12 +107,12 @@ export function PatientPlanEditor({ patientId, readOnly: archivedReadOnly = fals
       {!readiness.ready && <details><summary>Datos pendientes ({readiness.checks.filter(check => !check.passed).length})</summary><ul>{readiness.checks.filter(check => !check.passed).map(check => <li key={check.key}>{check.label}</li>)}</ul></details>}
       {review && <div className={styles.review}>
         <h3>Revisar antes de publicar</h3><p><strong>{review.planLabel}</strong> · {review.phase} · semana {review.phaseWeek}</p><p>Inicio: {review.phaseStart} · Modalidad: {review.kenkhoTier}</p><p style={{ whiteSpace: 'pre-wrap' }}>{review.specialInstructions}</p>
-        <label className={styles.confirm}><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Confirmo que revisé el plan y deseo que el cliente vea esta versión.</label>
-        <button type="button" disabled={!confirmed} onClick={() => void publish()}>Publicar en My AQSLIM</button>
+        <label className={styles.confirm}><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />{simulation?'Confirmo la publicación simulada en la vista ficticia.':'Confirmo que revisé el plan y deseo que el cliente vea esta versión.'}</label>
+        <button type="button" disabled={!confirmed} onClick={() => void publish()}>{simulation?'Simular publicación en My AQSLIM':'Publicar en My AQSLIM'}</button>
       </div>}
     </fieldset>
     {message && <p role="status">{message}</p>}
-    {live?.id && <details><summary>Archivos e historial del plan</summary><ClinicPlanMaterialsPanel key={`${patientId}-${materialsVersion}`} patientId={patientId} readOnly={readOnly} /></details>}
+    {!simulation && live?.id && <details><summary>Archivos e historial del plan</summary><ClinicPlanMaterialsPanel key={`${patientId}-${materialsVersion}`} patientId={patientId} readOnly={readOnly} /></details>}
   </section>
 }
 

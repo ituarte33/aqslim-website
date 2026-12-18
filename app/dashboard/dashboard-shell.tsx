@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { UserButton } from '@clerk/nextjs'
 import { useState } from 'react'
 import { pt } from '@/lib/portal-type'
+import { ClinicWriteNotice, useClinicWriteStatus } from './clinic-write-status'
 
 type Props = {
   user: { firstName: string | null; lastName: string | null } | null
@@ -30,6 +31,7 @@ const PREVIEW_NAV = [
 
 export function DashboardShell({ user, lang, setLang, isolatedPreview = false, children }: Props) {
   const pathname = usePathname()
+  const {candidate} = useClinicWriteStatus()
   const [hovered, setHovered] = useState<string | null>(null)
   const visibleNav = isolatedPreview ? PREVIEW_NAV : NAV
 
@@ -65,7 +67,7 @@ export function DashboardShell({ user, lang, setLang, isolatedPreview = false, c
           <span style={{ fontFamily: pt.serif, fontSize: pt.lg, letterSpacing: '0.08em' }}>
             AQ<span style={{ color: '#C9A84C' }}>SLIM</span>
             <span style={{ fontSize: pt.xs, color: '#9A9590', marginLeft: 10, letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: pt.sans }}>
-              {isolatedPreview ? (lang === 'es' ? 'Preview aislado' : 'Isolated Preview') : 'Portal'}
+              {isolatedPreview ? (lang === 'es' ? 'Preview aislado' : 'Isolated Preview') : candidate ? (lang === 'es' ? 'Preview · Solo lectura' : 'Preview · Read only') : 'Portal'}
             </span>
           </span>
         </Link>
@@ -118,6 +120,7 @@ export function DashboardShell({ user, lang, setLang, isolatedPreview = false, c
       </header>
 
       <main style={{ paddingTop: 112, paddingBottom: 48, paddingLeft: 40, paddingRight: 40, maxWidth: 1400, margin: '0 auto' }}>
+        <ClinicWriteNotice es={lang === 'es'} />
         {children}
       </main>
 

@@ -6,6 +6,7 @@ import { UserButton } from '@clerk/nextjs'
 import type { Cliente, PlanAqslim } from '@/lib/airtable'
 import { pt } from '@/lib/portal-type'
 import { PatientPlanEditor } from '../../plans/patient-plan-editor'
+import { ClinicWriteNotice, useClinicWriteStatus } from '../../clinic-write-status'
 import { bindCurrentAccountToPatient, updatePaciente, sendReinitiationEmail } from './actions'
 
 type Props = {
@@ -77,6 +78,7 @@ function formatDate(raw: string) {
 
 export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
   const router = useRouter()
+  const {readOnly} = useClinicWriteStatus()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -162,6 +164,7 @@ export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (readOnly) { setError('Modo de solo lectura: no se guardarán cambios.'); return }
     setError(null)
 
     if (fechaNacimiento && fechaNacimiento.length > 0 && fechaNacimiento.length < 10) {
@@ -201,6 +204,7 @@ export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
   }
 
   async function handleMaterialUpload() {
+    if (readOnly) return
     const materials = Array.from(materialInputRef.current?.files ?? [])
     if (!materials.length) {
       setMaterialStatus('error')
@@ -276,6 +280,7 @@ export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
       </header>
 
       <main style={{ padding: '48px 40px', maxWidth: 680, margin: '0 auto' }}>
+        <ClinicWriteNotice />
         <p style={{ fontSize: pt.sm, color: '#C9A84C', letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>
           Expediente del Paciente
         </p>
@@ -522,7 +527,7 @@ export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
           <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
             <button
               type="submit"
-              disabled={isPending || saved}
+              disabled={isPending || saved || readOnly}
               style={{
                 background: (isPending || saved) ? 'rgba(201,168,76,0.4)' : '#C9A84C',
                 color: '#0A0A0A', border: 'none',
@@ -532,7 +537,7 @@ export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
                 cursor: (isPending || saved) ? 'not-allowed' : 'pointer',
               }}
             >
-              {isPending ? 'Guardando...' : 'Guardar Cambios'}
+              {readOnly ? 'Guardado deshabilitado' : isPending ? 'Guardando...' : 'Guardar Cambios'}
             </button>
             <button
               type="button"
@@ -600,7 +605,7 @@ export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
               ) : null}
               <button
                 type="button"
-                disabled={bindingPending}
+                disabled={bindingPending || readOnly}
                 onClick={() => {
                   setBindingStatus('idle')
                   setBindingError(null)
@@ -665,7 +670,7 @@ export function EditPatientClient({ patient, plan, canBindOwnAccount }: Props) {
 
           <button
             type="button"
-            disabled={emailPending || emailStatus === 'sent'}
+            disabled={readOnly || emailPending || emailStatus === 'sent'}
             onClick={() => {
               setEmailStatus('idle')
               setEmailError(null)
